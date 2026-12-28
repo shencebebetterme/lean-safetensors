@@ -1,4 +1,4 @@
-import SafeTensors.AWQGroup
+import SafeTensors.AWQMatrix
 import Lean.Data.Json
 
 /-! A bounded local recheck of AWQ observations. All offsets are into a
@@ -8,10 +8,12 @@ open Lean SafeTensors SafeTensors.AWQ
 
 private def usage :=
   "Usage: awq-check [--] observations.safetensors\n" ++
-  "Recheck one 128-row AWQ group, two MatMulNBits graphs and their observed CPU outputs."
+  "       awq-check --matrix [--] conversion.safetensors\n" ++
+  "Check one observed AWQ group or all packed buffers of a complete matrix."
 
 private def maxFile := 5_000_000
 private def maxHeader := 64_000
+private def maxMatrix := 75_000_000
 
 private def find (r : Inspection) (name : String) : Except String Tensor := do
   let some t := r.tensors.find? (·.name == name) | throw s!"missing tensor {name}"
@@ -36,12 +38,16 @@ private def observations (r : Inspection) (file : ByteArray) (packs : Nat)
     basis := ← loadField r file (name ++ ".basis") .F32 [128,n]
     ones := ← loadField r file (name ++ ".ones") .F32 [1,n] }
 
-private def decode (file : ByteArray) : Except String (Σ n, Group n) := do
+private def header (file : ByteArray) : Except String Inspection := do
   let pre := (file.extract 0 8).toList
   let .ok ⟨size, _⟩ := headerLength pre file.size | throw "invalid Safetensors prefix"
   if size > maxHeader then throw "observation header exceeds 64000 bytes"
   let .ok r := inspectHeader pre (file.extract 8 (8 + size)) file.size
     | throw "invalid Safetensors header or layout"
+  return r
+
+private def decode (file : ByteArray) : Except String (Σ n, Group n) := do
+  let r ← header file
   if r.tensors.length != 13 then throw "expected exactly 13 observation tensors"
   let [1, packs] := (← find r "raw.qzeros").shape | throw "expected raw.qzeros shape [1,packs]"
   if packs == 0 || packs > 448 then throw "expected 1 to 448 complete output packs"
@@ -78,25 +84,63 @@ private def summarize {n : Nat} (g : Group n) : Except String Json := do
     ("packs", toJson n), ("checked_coefficients", toJson (128 * 8 * n)),
     ("naive_mismatches", toJson g.errorCount), ("ones_naive_mismatches", toJson dense)]
 
-private def inspect (path : System.FilePath) : IO (Except String Json) := do
+private def matrixFailure {h n : Nat} (a : Matrix h n) : String := Id.run do
+  for g in List.finRange (2*h) do
+    for p in List.finRange n do
+      for j in List.finRange 8 do
+        if !(a.checkColumn g p j) then
+          let col := 8 * p.val + j.val
+          for i in List.finRange 64 do
+            if !(a.checkByte g p j i) then
+              let k := 128 * g.val + 2 * i.val
+              return s!"B mismatch at inputs {k} and {k+1}, output {col}"
+          return s!"scale or zero-point mismatch at group {g.val}, output {col}"
+  return "conversion mismatch"
+
+private def matrix (file : ByteArray) : Except String Json := do
+  let r ← header file
+  if r.tensors.length != 6 then throw "expected six matrix tensors"
+  let [groups, packs] := (← find r "raw.qzeros").shape | throw "expected a matrix of zero points"
+  if groups == 0 || groups % 2 != 0 || groups > 148 || packs == 0 || packs > 2368 then
+    throw "expected 2 to 148 groups in pairs and 1 to 2368 output packs"
+  let pairs := groups / 2
+  let n := 8 * packs
+  let k := 128 * groups
+  let a : Matrix pairs packs := {
+    qweight := ← loadField r file "raw.qweight" .I32 [k,packs]
+    qzeros := ← loadField r file "raw.qzeros" .I32 [groups,packs]
+    scales := ← loadField r file "raw.scales" .F16 [groups,n]
+    packed := ← loadField r file "B" .U8 [n,groups,64]
+    zeros := ← loadField r file "zeros" .U8 [n,pairs]
+    widened := ← loadField r file "scales" .F32 [n,groups] }
+  if !a.check then throw (matrixFailure a)
+  return Json.mkObj [("ok", toJson true), ("shape", toJson [k,n]),
+    ("groups", toJson groups), ("checked_coefficients", toJson (k*n))]
+
+private def inspect (path : System.FilePath) (full : Bool) : IO (Except String Json) := do
   let stat ← path.metadata
   if stat.type != .file then return .error "expected a regular file"
   let n := stat.byteSize.toNat
-  if n > maxFile then return .error "observation file exceeds 5000000 bytes"
+  let limit := if full then maxMatrix else maxFile
+  if n > limit then return .error s!"file exceeds {limit} bytes"
   IO.FS.withFile path .read fun f => do
     let data ← readBytes f (n + 1)
     if data.size != n then return .error "observation size changed while reading"
+    if full then return matrix data
     return (decode data).bind fun ⟨_,g⟩ => summarize g
 
 def main (args : List String) : IO UInt32 := do
   if args == ["--help"] || args == ["-h"] then
     IO.println usage
     return 0
+  let (full, args) := match args with
+    | "--matrix" :: args => (true, args)
+    | args => (false, args)
   let some path := (match args with
     | ["--", path] => some path
     | [path] => if path.startsWith "-" then none else some path
     | _ => none) | IO.eprintln usage; return 2
-  let result ← try inspect path catch e => pure (.error e.toString)
+  let result ← try inspect path full catch e => pure (.error e.toString)
   match result with
   | .ok report => IO.println report.compress; return 0
   | .error message =>

@@ -44,3 +44,30 @@ example : (repackWith slot sample).weights 5 63 = 0xf5 ∧
 
 example : input 27 127 = 3583 ∧ output 447 7 = 3583 ∧
     rowMajor [3583,0,63] [3584,1,64] = 229375 := by decide +kernel
+
+-- The even word has eight distinct codes and the odd word has eight
+-- equal codes. Only the latter survives omission of the permutation.
+example : errors sample 0 = 6 ∧ errors sample 1 = 0 := by decide +kernel
+
+example : channel 5 = 3 ∧ channel 3 = 6 ∧ channel 6 = 5 := by decide +kernel
+
+-- A dense probe with a 64-pair group. Every even input is 1, every odd
+-- input is 0, and omission of the lane permutation flips each even code.
+private def probeRow : Activation.RowPair :=
+  ⟨0x3f800000, 0, ⟨0,0,240,0⟩, ⟨0,0,0,0⟩, 0, 15⟩
+
+private def probeBatch : Activation.Batch :=
+  ⟨⟨0,0,0,15⟩, ⟨0,60⟩, 0x3f800000, 15, 0, List.replicate 64 probeRow⟩
+
+private def demoProbe : Activation.Probe :=
+  ⟨5, 0, [probeBatch], 0xc4700000, 0x44700000⟩
+
+example : demoProbe.check = true ∧ demoProbe.source false = -960 * 2^298 ∧
+    demoProbe.source true = 960 * 2^298 := by decide +kernel
+
+example : Activation.close demoProbe.actual (demoProbe.converted false) := by
+  rw [Activation.Probe.preserved (by decide +kernel)]
+  decide +kernel
+
+example : ({probeBatch with terms := List.replicate 64 {probeRow with naive := 14}}).check 0 5 =
+    false := by decide +kernel

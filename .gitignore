@@ -10,3 +10,11 @@ AwqInputs.lean
 /awq-run/
 /awq-offline/
 /local-awq/
+/awq-layer/
+/layer-offline/
+MeasuredQuery.lean
+i32.bin
+f16.bin
+embedding.bin
+tokenizer.json
+/.reference/
