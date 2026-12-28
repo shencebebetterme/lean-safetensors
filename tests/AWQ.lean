@@ -148,8 +148,39 @@ example : ({single with bit := 6}).check = false ∧
     ({single with after := 0x6c}).check = false ∧
     ({single with zero := true}).adjustment [2,3] = 40 * 2^149 := by decide +kernel
 
+-- The same upper nibble can encode one weight or one complete 128-input group.
+private def fixed (i : Nat) : UInt8 := if i = 0 then 0xed else 0
+private def zeroPoint : Digit := {single with zero := true}
+private def shortDot (d : Digit) (buf : Nat → UInt8) :=
+  d.dot buf 1 0 (fun k => if k = 0 then 2 else 3) (fun _ => 8) (fun _ => 1) (List.range 2)
+private def groupDot (buf : Nat → UInt8) (j : Nat) :=
+  zeroPoint.dot buf 1 j (fun k => if k < 128 then 2 else 1) (fun _ => 15)
+    (fun _ => 1) (List.range 256)
+private def changed := patch fixed 0 0x6d
+
+example : shortDot single fixed = 28 ∧ shortDot single changed = 4 ∧
+    groupDot fixed 0 = 640 ∧ groupDot changed 0 = 1664 ∧
+    groupDot fixed 1 = groupDot changed 1 := by decide +kernel
+
+-- Instantiate the complete matrix theorem at the last input on one two-group projection.
+example (a : Matrix 1 1) (ok : a.check = true) (x : Nat → Int)
+    (before : a.field single.zero 383 = single.before)
+    (factor : (a.source 1 0).scales 2 = single.scale) :
+    a.patched 0 2 single 383 x - a.original 0 2 x = single.adjustment [x 255] := by
+  have scale : a.scalesAt (Group.col 0 2) (1 : Fin 2).val = single.scale.scaleUnits := by
+    rw [a.checked_scale 1 0 2 ok, factor]
+  exact a.patch_delta 0 2 single ok (by decide +kernel) 2 255 (by decide +kernel)
+    before (by decide +kernel) x (fun _ => scale)
+
 private def dualReadout : Readout :=
   ⟨[], ⟨0x3f800000, ⟨0,60⟩, ⟨0,60⟩, ⟨0,188⟩⟩, 0xbf800000, []⟩
 example : dualReadout.check = true ∧ dualReadout.margin false = 2^198 ∧ dualReadout.margin true = -(2^198) := by
   decide +kernel
+
+private def shiftProbe : Probe := ⟨single, [0x3e800000], 0x3f800000, 0xbf800000⟩
+
+example (candidate : Nat) (near : shiftProbe.close dualReadout.focus.hidden candidate = true) :
+    ((({dualReadout with replacement := candidate} : Readout).data true).map Feature.lhs).sum <
+      ((({dualReadout with replacement := candidate} : Readout).data true).map Feature.rhs).sum :=
+  dualReadout.stable_order shiftProbe (by decide +kernel) candidate near
 end OneDigit

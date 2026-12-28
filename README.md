@@ -6,7 +6,7 @@
 
 ## A conversion error changed a train time
 
-We exported all **28 layers** of [Qwen2.5-7B-Instruct-AWQ](docs/generation.md) and ran greedy decoding on CPU. A control skipped the required channel permutation in the first query projection. Three smoke tests gave identical answers, including “The capital of France is Paris.” A translation request exposed the error.
+We exported all **28 layers** of [Qwen2.5-7B-Instruct-AWQ](docs/generation.md) and ran greedy decoding on CPU. A control skipped the required channel permutation in the first query projection. On three prompts the original and altered graphs produced the same token sequences, including “The capital of France is Paris.” A translation request exposed the error.
 
 ![A French translation of the train departure time 7:30 became an English sentence with time 7:31.](docs/qwen-generation.svg)
 
@@ -15,6 +15,15 @@ The native Lean checker matched **6,525,288,448 coefficients** across all 196 ON
 ![One bit in a packed weight changed the first word from A to Sure, while both answers still named Emma.](docs/qwen-bits.svg)
 
 ONNX Runtime and an independent Transformers implementation agreed on all **413 choices** across 29 runs. Twenty-one reached an end token and eight stopped at the length cap. Lean and Nanoda checked the winners against all **125,604,864 recorded scores**. The proof takes the recorded values as inputs. Model execution, graph construction and recording remain outside the kernel. These deliberately selected controls test exporter correctness and provide no estimate of ordinary model quality.
+
+**Replay the public evidence without model weights.** With [Elan](https://github.com/leanprover/elan) installed, the following commands use only the Lean toolchain, this repository and the Python standard library.
+
+```sh
+lake build
+python3 -S examples/qwen_excerpt.py
+```
+
+This [offline check](docs/generation.md#replay-the-public-evidence) compares all 22 baseline/control pairs, rechecks 96 published F32 scores for the competing tokens and proves the two single-bit matrix formulas under explicit hypotheses. The full vocabulary requires the larger run below.
 
 [Reproduce the full run](docs/generation.md#reproduce-on-cpu) with a pinned 5.58 GB checkpoint, [inspect the measured outputs](docs/qwen-generation.json) or [check your own score traces](docs/cli.md#check-two-greedy-score-traces) locally. The smaller experiments below use a fraction of the model.
 
@@ -129,6 +138,7 @@ The checker sorts by both offsets and scans once. The specification quantifies o
 | Does a complete AWQ conversion preserve exact dot products? | [`Matrix.projection` and `Matrix.zero_pair`](SafeTensors/AWQMatrix.lean) |
 | Which mistakes can tests of selected columns miss? | [`universal_columns`, `harmless_iff` and `errors_bound`](SafeTensors/AWQOrder.lean) |
 | How close are two CPU results to their exact query projections? | [Recorded input bits and exact sums](SafeTensors/AWQActivation.lean) and the [concrete certificate](docs/layer.md#which-results-have-proofs) |
+| How can one byte change an entire projection? | [Exact difference between the source matrix and a changed initializer](SafeTensors/AWQBitMatrix.lean) |
 | Can a single misread digit reverse two candidates? | [Exact projection and readout deltas](SafeTensors/AWQBitChange.lean) |
 | Which token choices survive a bounded score perturbation? | [`Trace.robustPath`](SafeTensors/AWQGeneration.lean) and [packed score certificates](SafeTensors/AWQPacked.lean) |
 | Can I reconstruct framed bytes and packed tensor slices? | [Framing round trips](SafeTensors/Frame.lean) and [payload round trips](SafeTensors/Payload.lean) |

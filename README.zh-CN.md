@@ -10,11 +10,20 @@
 
 ![同一句翻译请求，正确转换回答法语 Le train part à 7h30.，错误转换回答英语 The train leaves at 7:31.。](docs/qwen-generation.svg)
 
-Lean 原生检查器逐项核对 ONNX Runtime 全部 196 个 `MatMulNBits` 投影中的 **6,525,288,448 个系数**，并在推理前拒绝错误转换。[另一组实验](docs/generation.zh-CN.md)只改变最后一层打包权重的一个比特，影响一个系数，回答的第一个词也随之改变。
+Lean 原生检查器逐项核对 ONNX Runtime 全部 196 个 `MatMulNBits` 投影中的 **6,525,288,448 个系数**，并在推理前拒绝错误转换。[投影证明](SafeTensors/AWQBitMatrix.lean)还可以给出单个字节发生变化后，转换矩阵与原始 AWQ 矩阵每一列的内积差。[另一组实验](docs/generation.zh-CN.md)只改变最后一层打包权重的一个比特，影响一个系数，回答的第一个词也随之改变。
 
 ![同样给出 Emma 这个名字，改变一个权重比特后，回答的首词从 A 变成了 Sure。](docs/qwen-bits.svg)
 
 ONNX Runtime 与独立的 Transformers 参考实现对照 29 条生成轨迹，共 **413 次选择**，每一步的严格第一名都相同。21 条到达结束符，8 条达到长度上限。Lean 和 Nanoda 以记录的 **125,604,864 个得分**为输入，复核每一步的胜出词元。构图、执行和记录仍需外部确认。故障均为人为注入，样例经过筛选，仅用于验证导出流程，无法估计日常问答质量。
+
+**无需下载模型即可复核公开证据。** 安装 [Elan](https://github.com/leanprover/elan) 后，在项目目录执行以下命令，只需 Lean 工具链、仓库文件和 Python 标准库。
+
+```sh
+lake build
+python3 -S examples/qwen_excerpt.py
+```
+
+[离线复核](docs/generation.zh-CN.md#离线复核公开记录)比较 22 组原图与对照图的词元序列，为首次分叉的两候选核验 96 个公开 F32 分数，并在明确前提下证明两个单比特矩阵增量公式。全词表的核验需要后面的完整实验。
 
 [完整复现](docs/generation.zh-CN.md#在-cpu-上复现)需下载固定版本的 5.58 GB 权重。也可以直接阅读[生成记录](docs/qwen-generation.json)，或[本地检查自己的得分轨迹](docs/cli.md#check-two-greedy-score-traces)。下面的两个实验只需读取部分模型。
 

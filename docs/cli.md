@@ -167,3 +167,9 @@ JSON success (exit 0) includes `ok`, `shape`, `checked_pairs`, `complete`, `stab
 `margin_units` is the runtime gap between first and second. `max_error_units` is the largest absolute runtime/reference difference over the entire row. Both are **integers in units of 2⁻¹⁴⁹**. Use a JSON reader with arbitrary precision integers. `stable` is true exactly when the gap exceeds twice the measured error. Equality gives false even if the two observed winners coincide. [The path theorem](../SafeTensors/AWQGeneration.lean) describes the resulting guarantee under a uniform bound at each recorded prefix.
 
 A rejected file returns JSON with `ok: false` and `message`, and exits 1. Usage errors exit 2. See [the full Qwen run](generation.md) for paired traces and independent proof replay.
+
+## Replay the bundled score comparisons
+
+After `lake build`, `python3 -S examples/qwen_excerpt.py --json` writes a single `lean-safetensors/qwen-excerpt-v1` object to stdout. Replay diagnostics go to stderr. `--output DIR` also retains a generated Lean module and the JSON audit in a new directory. The command uses two scalar reports shipped here and runs offline. It reads no checkpoint payload.
+
+In the bundled experiment, `histories` is 29, `complete` is 21 and `steps` is 413. The `comparisons` field counts 22 baseline/control pairs. Of these, `equal` counts ten matching ID lists and `reversals` describes twelve first-token changes. `pairwise_score_words` is 96. The [excerpt proof](generation.md#replay-the-public-evidence) concerns two candidates at a time. Use `awq-check --trace` above for complete vocabulary rows.

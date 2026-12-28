@@ -501,8 +501,8 @@
         "predicted_margin": -0.13660485650806634
       }
     ],
-    "declarations": 5060,
-    "roots": 46,
-    "sha256": "bab66dc750c665fee60bc47fa51edf7449d7ddc1cabca085dba1279d19c07911"
+    "declarations": 5416,
+    "roots": 52,
+    "sha256": "89ec3e6ab0890b4d459ca92a27a27438ca5f23b3201c84b306ae70a80033733f"
   }
 }

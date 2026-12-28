@@ -107,6 +107,12 @@ open Lean SafeTensors
 #print axioms AWQ.Half.signed_exact
 #print axioms AWQ.Single.Digit.locality
 #print axioms AWQ.Single.Digit.coefficients
+#print axioms AWQ.Single.Digit.selected
+#print axioms AWQ.Single.Digit.full_delta
+#print axioms AWQ.Single.Readout.stable_order
+#print axioms AWQ.Matrix.flat_coefficient
+#print axioms AWQ.Matrix.flat_source
+#print axioms AWQ.Matrix.patch_delta
 #print axioms AWQ.Single.Digit.shift
 #print axioms AWQ.Single.Digit.source_change
 #print axioms AWQ.Single.Probe.exact

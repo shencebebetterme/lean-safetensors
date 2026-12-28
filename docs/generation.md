@@ -8,6 +8,23 @@ We asked Qwen2.5-7B-Instruct-AWQ to translate “The train leaves at 7:30.” in
 
 This is a deliberately introduced conversion error. The original checkpoint stayed immutable. The correct export and each control used the same model revision, prompts and decoding rule. The experiment identifies a regression test for an exporter. It makes no claim about an upstream defect, error frequency or general model quality.
 
+## Replay the public evidence
+
+To check the published examples before downloading any model data, use the [excerpt generator](../examples/qwen_excerpt.py) after installing [Elan](https://github.com/leanprover/elan).
+
+```sh
+lake build
+python3 -S examples/qwen_excerpt.py --json --output qwen-excerpt
+```
+
+The second command is offline. Both flags are optional. With `--output`, use a new directory. Inspect `PublishedExamples.lean` beside `excerpt.json`. The tool generates a fresh module from bounded numeric fields in the two public reports. Lean, `leanchecker` and Nanoda check 56 theorem roots.
+
+- All 29 supplied token histories satisfy the stopping rule. Of 22 baseline/control comparisons, ten have identical ID sequences. The other twelve differ on the first token.
+- At each first difference, two candidate IDs have two scores on each path, from each of two frameworks. The checker uses all **96 published F32 values**. Both implementations reverse the pairwise ranking. The two-way choice also survives any perturbation bounded by the maximum difference on that pair.
+- `Bit0.delta` and `Bit1.delta` prove the two exact 18,944-input formulas below for arbitrary matrices meeting the printed hypotheses, including the reported digits and original initializer byte.
+
+This small proof takes the public numbers as given. It omits all other vocabulary scores, raw hidden values and weights. It cannot establish global winners, model provenance or an actual CPU execution. The [full run](#reproduce-on-cpu) separately obtains and checks the private numerical witnesses.
+
 ## What changed in the graph?
 
 The checkpoint stores eight logical 4-bit output channels per I32 word in [AWQ GEMM order](https://github.com/vllm-project/vllm/blob/v0.11.0/vllm/model_executor/layers/quantization/awq_triton.py#L53-L101). Logical columns 0 through 7 read physical slots **0, 4, 1, 5, 2, 6, 3, 7**. The [converter](../examples/qwen_ort.py) moves packing to the input axis, preserves zero points and widens F16 scales to F32. Each [MatMulNBits v1](https://github.com/microsoft/onnxruntime/blob/v1.24.4/docs/ContribOperators.md#com.microsoft.matmulnbits) consumes B, scales and explicit packed zeros. The layer-0 controls use slots 0 through 7 in sequence for one projection’s weight and zero buffers. All other initializers stay fixed.
@@ -67,6 +84,21 @@ The two suites produced **29 trajectories** from seven request slots including t
 | [Full score certificates](../SafeTensors/AWQPacked.lean) | The exported Lean terms contain **all 125,604,864 F32 words** across both runs and both implementations. Guard-bit comparisons process blocks of 256 words. A theorem connects these comparisons to the individual scores. Lean, `leanchecker` and Nanoda check every selected token, end condition and first disagreement or complete equality. Generating the packed proof requires a positive winner. The native checker accepts any finite strict maximum. |
 | [Single-bit certificates](../SafeTensors/AWQBitChange.lean) | Given the observed byte and unchanged remaining buffer, `Digit.coefficients` identifies exactly which input/output coordinates change. `Digit.shift` proves the exact change for any unchanged counterpart digits. The concrete proofs use 1 or 128 observed activations, one source word and one scale. Both measured projection and hidden-state changes are within 0.001 of the predicted change. |
 | [Last-layer readout](../examples/qwen_impact.py) | For each selected event, the certificate uses all 3,584 measured hidden values, the signed F16 norm vector and two signed F16 classifier rows. Excluding the common positive RMS divisor, the exact difference has units of 2⁻¹⁹⁷. The selected pair reverses order, even if the measured hidden change is replaced by the predicted exact change alone. This is a two-candidate result. The full score certificates establish global rankings on the recorded outputs. |
+
+### From one byte to all 18,944 terms
+
+Let `x[k]` be the common last-layer MLP activation, `s` the positive scale in the affected group and `c` its output column. Each exact coefficient is `(weight − zero) × scale`. The [projection theorem](../SafeTensors/AWQBitProjection.lean) accounts for the whole input axis, including the untouched half of the changed byte. The [matrix theorem](../SafeTensors/AWQBitMatrix.lean) identifies those flat byte positions with the original AWQ projection whenever the baseline export passes the matrix checker.
+
+For the two measured cases, each generated `source_projection` theorem compares a patched ONNX initializer to the **source checkpoint semantics**. The difference in the exact dot product is zero for every column other than `c`. At `c` the 18,944 terms reduce to the following expressions.
+
+| Change | Exact output change at `c` |
+|---|---|
+| Weight code 14 → 6 | `−8 × s × x[3279]` |
+| Zero point 4 → 6 | `−2 × s × sum(x[3968:4096])` |
+
+Here slices are half-open. The theorem quantifies over **any** otherwise valid source and export with the recorded baseline byte and group scale. The affected activations must agree with the recording. It needs no measured values for the remaining 18,943 or 18,816 inputs. Loading and checking the actual matrix supplies the premises outside the kernel.
+
+In both cases `stable_order` additionally proves that the original and alternative tokens reverse order for **every** replacement of the affected hidden coordinate whose change is within 0.001 of the prediction (strict inequality). All other hidden coordinates and the readout weights stay fixed. This guarantee concerns the two exact readout numerators. A third token could still win under another perturbation.
 
 **Trust boundary.** The kernel checks the supplied numeric terms. The model-to-logits bridge remains a hypothesis in the greedy path theorem. The real release, file digests, decoded descriptors, Python extraction, tokenizer, graph wiring, CPU kernels and association between model execution and recording are outside that proof. Two implementations exercise these steps. There is no formal verification of all transformer operations or of every IEEE rounding decision, no GPU claim, and no proof about unseen prompts. Hashes in the reports identify the recordings and help link stages. They do not authenticate a claim that an execution took place.
 
@@ -141,7 +173,7 @@ python3 scripts/generation_chart.py qwen-answers/generation.json > qwen-answers/
 python3 scripts/generation_chart.py qwen-answers/bits.json > qwen-answers/bits.svg
 ```
 
-[Report generation](../examples/qwen_report.py) rescans every runtime/reference pair with the native checker. With the certificate directories supplied, it regenerates the expected source text from the recorded numbers and compares it byte for byte with the local files. It never executes supplied Lean text. The preceding certificate commands run the kernel checks. The summary alone cannot replace them.
+[Report generation](../examples/qwen_report.py) rescans every runtime/reference pair with the native checker. With the certificate directories supplied, it regenerates the expected source text from the recorded numbers and compares it byte for byte with the local files. It never executes supplied Lean text. The preceding certificate commands run the kernel checks. The summary alone cannot replace them. Across seven all-control certificates and one bit-impact certificate, this run generated 425 Lean files totaling 1,014,119,788 bytes. Nanoda checked 563 requested theorem roots across the answer runs and 52 in the impact run. These are per-run counts and some theorem names recur.
 
 ## How the two implementations differ
 

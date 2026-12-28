@@ -1,11 +1,14 @@
 """Synthetic last-token evidence. No checkpoint files or network required."""
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
 import unittest
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples"))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "examples"))
 import qwen_impact as impact
 import qwen_trace as trace
 
@@ -28,6 +31,42 @@ class LastLayer(unittest.TestCase):
                 with self.subTest(mode=mode, key=key), self.assertRaisesRegex(ValueError, "unexpected"):
                     impact.diagnose(0, mode, capture)
                 field[0] = 0
+
+    def test_source_projection_certificate(self):
+        lines = ["import SafeTensors.AWQBitMatrix",
+                 "open SafeTensors SafeTensors.AWQ SafeTensors.AWQ.Single",
+                 "set_option maxRecDepth 8192"]
+        for label, (field, row, col) in trace.BIT_CONTROLS.items():
+            # Synthetic source words. Both cases replace a 14 by a 6.
+            zero = field == "qzeros"
+            group = row if zero else row // 128
+            stride = 74 if zero else 9472
+            byte = col * stride + row // 2
+            word = "0,14,6,0" if zero else "0xe0,6,0,0"
+            amount = (128 * 8 if zero else -8) * 2**298
+            lines += [f"namespace {label}",
+                      f"def digit : Digit := ⟨⟨{word}⟩, {col % 8}, {str(zero).lower()}, true,",
+                      "    0xed, 0x6d, 7, ⟨0,60⟩⟩",
+                      f"def probe : Probe := ⟨digit, List.replicate {128 if zero else 1} 0x3f800000, 0, 0⟩",
+                      "theorem digit_ok : digit.check = true := by decide +kernel",
+                      f"theorem exact_delta : probe.predicted = {amount} := by decide +kernel",
+                      *impact.full_projection(col, stride, row, group, zero, byte, amount),
+                      *impact.matrix_projection(col, row, group, zero, byte, amount),
+                      f"end {label}"]
+        source = "\n".join(lines)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "Synthetic.lean"
+
+            def check(terms):
+                path.write_text(terms, encoding="utf-8")
+                return subprocess.run(["lake", "env", "lean", "-DwarningAsError=true", path],
+                                      cwd=ROOT, text=True, capture_output=True, timeout=90)
+
+            ok = check(source)
+            self.assertEqual(ok.returncode, 0, (ok.stdout, ok.stderr))
+            wrong = source.replace(f"a.field digit.zero {byte}", f"a.field digit.zero {byte+1}", 1)
+            self.assertNotEqual(wrong, source)
+            self.assertNotEqual(check(wrong).returncode, 0)
 
     def test_signed_readout(self):
         x = np.zeros(3584, np.float32)

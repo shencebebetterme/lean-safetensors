@@ -116,6 +116,8 @@ class Reports(unittest.TestCase):
         self.assertEqual(examples[3]["modes"]["q_order"]["text"], "The train leaves at 7:31.")
         data = read("qwen-bits")
         self.assertEqual(len(data["impact"]["events"]), 2)
+        self.assertEqual(data["impact"]["roots"], 52)
+        self.assertGreater(data["impact"]["declarations"], data["impact"]["roots"])
         for event in data["impact"]["events"]:
             control = data["controls"][event["mode"]]
             target = control["first_difference"]

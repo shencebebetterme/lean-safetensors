@@ -37,3 +37,6 @@ answers.json
 WeightCase.lean
 ZeroCase.lean
 impact.json
+
+# Optional local copy of the public proof excerpt.
+/qwen-excerpt/

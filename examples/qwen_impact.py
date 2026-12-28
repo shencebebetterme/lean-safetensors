@@ -107,6 +107,55 @@ def readout(baseline, alternative, col, norm, left, right):
     return lines, before, after, slopes[col]
 
 
+def full_projection(col, stride, row, group, zero, byte, amount):
+    """Bind a complete 18,944-term change to the measured activation slice."""
+    arg = f"(List.range' {group*128} 128).map x" if zero else f"[x {row}]"
+    return [
+        "theorem full_projection (buf : Nat → UInt8)",
+        "    (x : Nat → Int) (other : Nat → U4) (scales : Nat → Int)",
+        f"    (j : Nat) (atByte : buf {byte:d} = digit.before)",
+        f"    (scale : j = {col} → scales {group} = digit.scale.scaleUnits)",
+        f"    (same : j = {col} → {arg} = probe.inputs.map units32) :",
+        f"    digit.dot (patch buf {byte:d} digit.after) {stride} j x other scales (List.range 18944) -",
+        f"      digit.dot buf {stride} j x other scales (List.range 18944) =",
+        f"      if j = {col} then {amount} else 0 := by",
+        f"  have h := digit.full_delta digit_ok buf {stride} {col} {row} (by decide +kernel)",
+        "    atByte (by decide +kernel) j x other scales scale",
+        "  refine h.trans ?_",
+        f"  by_cases selected : j = {col}",
+        "  · rw [ite_eq_left selected, ite_eq_left selected]",
+        f"    change digit.adjustment ({arg}) = _",
+        "    rw [same selected]",
+        "    exact exact_delta",
+        "  · simp only [ite_eq_right selected]", ""]
+
+
+def matrix_projection(col, row, group, zero, byte, amount):
+    """Compare a patched MatMulNBits initializer directly with the source AWQ words."""
+    arg = f"(List.range' {group*128} 128).map x" if zero else f"[x {row}]"
+    return [
+        "theorem source_projection (a : Matrix 74 448) (ok : a.check = true)",
+        f"    (before : a.field digit.zero {byte:d} = digit.before)",
+        f"    (factor : (a.source {group} {col//8}).scales digit.lane = digit.scale)",
+        f"    (x : Nat → Int) (same : {arg} = probe.inputs.map units32)",
+        "    (p : Fin 448) (lane : J) :",
+        f"    a.patched p lane digit {byte:d} x - a.original p lane x =",
+        f"      if (Group.col p lane).val = {col} then {amount} else 0 := by",
+        f"  have scale : (Group.col p lane).val = {col} →",
+        f"      a.scalesAt (Group.col p lane) ({group} : Fin 148).val = digit.scale.scaleUnits := by",
+        "    intro selected",
+        f"    have eq : Group.col p lane = Group.col {col//8} digit.lane := Fin.ext selected",
+        f"    rw [eq, a.checked_scale {group} {col//8} digit.lane ok, factor]",
+        f"  have h := a.patch_delta p lane digit ok digit_ok {col} {row} (by decide +kernel)",
+        "    before (by decide +kernel) x scale",
+        "  refine h.trans ?_",
+        "  split",
+        f"  · change digit.adjustment ({arg}) = _",
+        "    rw [same]",
+        "    exact exact_delta",
+        "  · rfl", ""]
+
+
 def proof(weights, directory, req, mode, tag, record, fault):
     key, row, col = trace.BIT_CONTROLS[mode]
     zero = key == "qzeros"
@@ -152,7 +201,7 @@ def proof(weights, directory, req, mode, tag, record, fault):
     if predicted >= 0:
         raise ValueError("the exact projected change is insufficient to reverse the order")
 
-    lines = ["import LastLayer", "import SafeTensors.AWQBitChange", "",
+    lines = ["import LastLayer", "import SafeTensors.AWQBitMatrix", "",
              "open SafeTensors SafeTensors.AWQ SafeTensors.AWQ.Single CertifiedCheckpoint LastLayer",
              f"namespace {tag}", "set_option maxRecDepth 16384", "set_option maxHeartbeats 80000000", "",
              f"def digit : Digit := ⟨{raw(word)}, {lane}, {str(zero).lower()}, true,",
@@ -190,6 +239,8 @@ def proof(weights, directory, req, mode, tag, record, fault):
               "    (same : xs.map Prod.fst = probe.inputs.map units32) :",
               "    digit.contribution true xs - digit.contribution false xs =",
               f"      {amount} := (probe.exact xs same).trans exact_delta", "",
+              *full_projection(col, stride, row, group, zero, diff["byte"], amount),
+              *matrix_projection(col, row, group, zero, diff["byte"], amount),
               "theorem measured : probe.close probe.downBefore probe.downAfter = true := by decide +kernel",
               "", *features]
 
@@ -212,6 +263,14 @@ def proof(weights, directory, req, mode, tag, record, fault):
               "theorem ideal_flip : 0 < readout.margin false ∧",
               "    readout.margin false * 2^149 + probe.predicted * readout.focus.slope < 0 := by",
               "  rw [clean, exact_delta]", "  decide +kernel", "",
+              "-- Every alternative hidden value within 0.001 of the predicted change reverses the order.",
+              "theorem stable_order (candidate : Nat)",
+              "    (near : probe.close readout.focus.hidden candidate = true) :",
+              "    ((({readout with replacement := candidate} : Readout).data true).map Feature.lhs).sum <",
+              "      ((({readout with replacement := candidate} : Readout).data true).map Feature.rhs).sum := by",
+              "  apply readout.stable_order probe _ candidate near",
+              "  rw [clean, exact_delta]",
+              "  decide +kernel", "",
               "theorem discrepancy :",
               "    ((readout.margin true - readout.margin false) * 2^149 -",
               "      probe.predicted * readout.focus.slope).natAbs * 1000 ≤",
@@ -221,7 +280,9 @@ def proof(weights, directory, req, mode, tag, record, fault):
                   f"    Cell shard2.file LastLayer.head {token} j.val 2",
                   f"      ({weights.fields[HEAD]['file_offsets'][0]} + ({token} * 3584 + j.val) * 2) :=",
                   f"  LastLayer.classifier {token} j", ""]
-    lines += ["#print axioms affected", "#print axioms projection_delta", "#print axioms ideal_flip",
+    lines += ["#print axioms source_projection",
+              "#print axioms full_projection", "#print axioms stable_order",
+              "#print axioms affected", "#print axioms projection_delta", "#print axioms ideal_flip",
               "#print axioms ordered", f"end {tag}", ""]
     roots = [tag + "." + line.split()[1] for line in lines if line.startswith("theorem ")]
     summary = {"request": req, "mode": mode, "source": key, "row": row, "output": col,
