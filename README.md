@@ -6,6 +6,8 @@
 
 A [field check on Qwen2.5-7B-Instruct](docs/shards.md) matched **339 weights across four shards**. It used **66,616 bytes** of index, prefixes and headers plus the reported lengths of 15.23 GB of files. No model weights, GPU or tensor runtime were needed. The checker verifies layout and ownership. It cannot detect changed weight values.
 
+![Four Qwen2.5-7B-Instruct shards total 15.23 GB. The 339 layout entries and index take 66,616 bytes to check.](docs/qwen-shards.svg)
+
 ## Run the demo
 
 With [Elan](https://github.com/leanprover/elan) installed, Lake selects Lean 4.35.0. The project has no external Lake dependencies. Only the demo and tests use Python.

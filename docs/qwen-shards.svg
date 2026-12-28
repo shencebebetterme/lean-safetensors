@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="310" viewBox="0 0 1000 310" role="img" aria-labelledby="title desc">
+<title id="title">Qwen2.5-7B-Instruct metadata check</title>
+<desc id="desc">The checkpoint has 15,231,271,888 bytes in four files. Headers, prefixes and index used 66,616 bytes. No weights were fetched.</desc>
+<rect x="0" y="0" width="1000" height="310" rx="16" fill="#F4F7F6"/>
+<text x="30" y="38" font-family="DejaVu Sans Mono,monospace" font-size="15" font-weight="700" fill="#065E52" text-anchor="start">QWEN2.5-7B-INSTRUCT   /   4 SHARDS</text>
+<text x="30" y="75" font-family="DejaVu Sans,Arial,sans-serif" font-size="27" font-weight="700" fill="#112F32" text-anchor="start">15.23 GB across 339 tensors</text>
+<text x="965" y="40" font-family="DejaVu Sans Mono,monospace" font-size="14" font-weight="700" fill="#065E52" text-anchor="end">METADATA READ</text>
+<text x="965" y="75" font-family="DejaVu Sans,Arial,sans-serif" font-size="31" font-weight="700" fill="#065E52" text-anchor="end">66,616 B</text>
+<rect x="31" y="100" width="239" height="63" rx="5" fill="#065E52"/>
+<text x="45" y="124" font-family="DejaVu Sans Mono,monospace" font-size="16" font-weight="600" fill="#FFFFFF" text-anchor="start">01    3.945 GB</text>
+<text x="45" y="148" font-family="DejaVu Sans,Arial,sans-serif" font-size="15" font-weight="500" fill="#FFFFFF" text-anchor="start">82 tensors</text>
+<text x="44" y="187" font-family="DejaVu Sans Mono,monospace" font-size="16" font-weight="600" fill="#065E52" text-anchor="start">9,376 B</text>
+<text x="44" y="207" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="500" fill="#456366" text-anchor="start">prefix + header</text>
+<rect x="275" y="100" width="234" height="63" rx="5" fill="#086E62"/>
+<text x="289" y="124" font-family="DejaVu Sans Mono,monospace" font-size="16" font-weight="600" fill="#FFFFFF" text-anchor="start">02    3.865 GB</text>
+<text x="289" y="148" font-family="DejaVu Sans,Arial,sans-serif" font-size="15" font-weight="500" fill="#FFFFFF" text-anchor="start">97 tensors</text>
+<text x="288" y="187" font-family="DejaVu Sans Mono,monospace" font-size="16" font-weight="600" fill="#065E52" text-anchor="start">11,088 B</text>
+<text x="288" y="207" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="500" fill="#456366" text-anchor="start">prefix + header</text>
+<rect x="514" y="100" width="234" height="63" rx="5" fill="#157A70"/>
+<text x="528" y="124" font-family="DejaVu Sans Mono,monospace" font-size="16" font-weight="600" fill="#FFFFFF" text-anchor="start">03    3.865 GB</text>
+<text x="528" y="148" font-family="DejaVu Sans,Arial,sans-serif" font-size="15" font-weight="500" fill="#FFFFFF" text-anchor="start">97 tensors</text>
+<text x="527" y="187" font-family="DejaVu Sans Mono,monospace" font-size="16" font-weight="600" fill="#065E52" text-anchor="start">11,160 B</text>
+<text x="527" y="207" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="500" fill="#456366" text-anchor="start">prefix + header</text>
+<rect x="753" y="100" width="215" height="63" rx="5" fill="#166457"/>
+<text x="767" y="124" font-family="DejaVu Sans Mono,monospace" font-size="16" font-weight="600" fill="#FFFFFF" text-anchor="start">04    3.556 GB</text>
+<text x="767" y="148" font-family="DejaVu Sans,Arial,sans-serif" font-size="15" font-weight="500" fill="#FFFFFF" text-anchor="start">63 tensors</text>
+<text x="766" y="187" font-family="DejaVu Sans Mono,monospace" font-size="16" font-weight="600" fill="#065E52" text-anchor="start">7,240 B</text>
+<text x="766" y="207" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="500" fill="#456366" text-anchor="start">prefix + header</text>
+<path d="M31 226 L965 226" stroke="#D0DEDA" stroke-width="1" fill="none"/>
+<text x="31" y="254" font-family="DejaVu Sans,Arial,sans-serif" font-size="17" font-weight="650" fill="#112F32" text-anchor="start">Index 27,752 B   +   prefixes and headers 38,864 B</text>
+<text x="31" y="281" font-family="DejaVu Sans,Arial,sans-serif" font-size="16" font-weight="400" fill="#456366" text-anchor="start">Exact layout and ownership checks use the file sizes reported by the server.</text>
+<rect x="760" y="243" width="205" height="43" rx="7" fill="#D9F2E9"/>
+<text x="862" y="270" font-family="DejaVu Sans,Arial,sans-serif" font-size="17" font-weight="650" fill="#065E52" text-anchor="middle">0 weight bytes</text>
+</svg>
