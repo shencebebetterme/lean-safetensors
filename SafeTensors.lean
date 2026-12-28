@@ -6,3 +6,5 @@ import SafeTensors.IndexReader
 import SafeTensors.Locate
 import SafeTensors.Rows
 import SafeTensors.Certificate
+import SafeTensors.AWQLayout
+import SafeTensors.AWQCertificate

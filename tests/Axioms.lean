@@ -38,6 +38,24 @@ open Lean SafeTensors
 #print axioms Shards.total_size
 #print axioms Certificate.validate_of_scan
 #print axioms Certificate.validateIndex
+#print axioms AWQ.Word.signed_shift
+#print axioms AWQ.Word.read_pack
+#print axioms AWQ.Word.pack_read
+#print axioms AWQ.Half.widen_exact
+#print axioms AWQ.repack_digits
+#print axioms AWQ.repack_dot
+#print axioms AWQ.basis_complete
+#print axioms AWQ.wrong_column
+#print axioms AWQ.Projection.weight_cell
+#print axioms AWQ.Projection.zero_cell
+#print axioms AWQ.Projection.scale_cell
+#print axioms AWQ.represents_unique
+#print axioms AWQ.Witness.initializers
+#print axioms AWQ.Witness.exact_output
+#print axioms AWQ.Witness.same_bits_iff
+#print axioms AWQ.Witness.differences_eq
+#print axioms AWQ.Witness.basis_output
+#print axioms AWQ.Projection.placed_layout
 
 -- Audit all theorems in every imported project module, including private
 -- lemmas. Fail on a project axiom or a transitive dependency outside Lean's

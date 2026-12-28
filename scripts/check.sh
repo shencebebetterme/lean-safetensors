@@ -8,6 +8,7 @@ fi
 export LEAN_NUM_THREADS="${LEAN_NUM_THREADS:-4}"
 lake build
 lake env lean -DwarningAsError=true tests/Layout.lean
+lake env lean -DwarningAsError=true tests/AWQ.lean
 lake env lean -DwarningAsError=true tests/Axioms.lean
 lake env leanchecker SafeTensors Main --verbose
 if [[ ${1:-} != "--lean" ]]; then
