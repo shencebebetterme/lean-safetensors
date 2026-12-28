@@ -25,9 +25,50 @@ def select_capture(folder, layer):
         desc = captured.descriptors[f"{layer}.{key}"]
         raw[key] = captured.tensors[f"{short}.{key}"].tobytes()
         ranges[key] = {"file": desc["shard"], "http_range": desc["http_range"],
-                       "shape": desc["shape"]}
+                       "shape": desc["shape"], "file_offsets": desc["file_offsets"]}
     export.profile(*ranges["qweight"]["shape"], whole=True)
     return raw, ranges
+
+
+def first_difference(tensors, name, actual, ranges):
+    """Locate one differing parameter in both layouts after a native rejection.
+
+    Scan one complete field at a time in B, zeros, scales order. The Lean
+    check visits parameters in group order, so its first diagnostic may differ.
+    """
+    expected = runtime.convert(tensors, name)
+    n, groups, _ = expected["B"].shape
+    for key in ("B", "zeros", "scales"):
+        before = expected[key].view(np.uint8).reshape(-1)
+        after = actual[key].view(np.uint8).reshape(-1)
+        mask = before != after
+        if not mask.any():
+            continue
+        i = int(np.argmax(mask))
+        a, b = int(before[i]), int(after[i])
+        change = {"initializer": key, "byte": i, "expected": a, "actual": b}
+        if key == "scales":
+            col, group = divmod(i // 4, groups)
+            source = "scales"
+            delta = 2 * (group * n + col)
+            change.update(output=col, group=group, source_bytes=2)
+        else:
+            weight = key == "B"
+            col, offset = divmod(i, groups * 64 if weight else groups // 2)
+            side = int(((a ^ b) & 15) == 0)
+            row = 2 * offset + side
+            source = "qweight" if weight else "qzeros"
+            slot = (col % 8) // 2 + 4 * (col % 2)
+            delta = 4 * (row * (n // 8) + col // 8) + slot // 2
+            change.update(output=col, group=row // 128 if weight else row,
+                          target_nibble=side, source_nibble=slot % 2, source_bytes=1,
+                          expected_digit=(a >> (4 * side)) & 15, actual_digit=(b >> (4 * side)) & 15)
+            if weight:
+                change["input"] = row
+        span = ranges[source]
+        change.update(source=source, file=span["file"], file_offset=span["file_offsets"][0] + delta)
+        return change
+    return None
 
 
 def verify(raw, ranges, layer, graph, node_output=None, witness=None):
@@ -42,11 +83,21 @@ def verify(raw, ranges, layer, graph, node_output=None, witness=None):
     converted = {"B": np.frombuffer(buffers["B"], "u1").reshape(n, g, 64),
                  "zeros": np.frombuffer(buffers["zeros"], "u1").reshape(n, g // 2),
                  "scales": np.frombuffer(buffers["scales"], "<f4").reshape(n, g)}
-    checked = runtime.verify(tensors, name, converted, output=witness)
-    return {"schema": "lean-safetensors/awq-matrix-v1", "ok": True,
-            "layer": layer, "node_output": output, "graph_sha256": digest,
-            "source_sha256": {key: cap.digest(v) for key, v in raw.items()},
-            "ranges": ranges, "native": checked}
+    report = {"schema": "lean-safetensors/awq-matrix-v1", "ok": True,
+              "layer": layer, "node_output": output, "graph_sha256": digest,
+              "source_sha256": {key: cap.digest(v) for key, v in raw.items()}, "ranges": ranges}
+    try:
+        report["native"] = runtime.verify(tensors, name, converted, output=witness)
+    except runtime.ConversionRejected as exc:
+        report.update(ok=False, message=exc.native["message"], native=exc.native)
+        try:
+            mismatch = first_difference(tensors, name, converted, ranges)
+        except ValueError:
+            # Invalid source scales cannot define a reference conversion.
+            mismatch = None
+        if mismatch is not None:
+            report["first_difference"] = mismatch
+    return report
 
 
 def main():

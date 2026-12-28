@@ -147,3 +147,17 @@ For `K=128G` inputs and `N=8P` outputs, the native `--matrix` witness has exactl
 | `raw.scales` | F16 [G,N] | `scales` | F32 [N,G] |
 
 This profile assumes AWQ GEMM order, unsigned 4-bit codes and zero points, and positive normal F16 scales. Supported dimensions are 2–148 groups in pairs and 1–2,368 packs, subject to a 75,000,000-byte witness and 64,000-byte header cap. The adapter conservatively budgets the full permitted header. The ONNX file limit is 150,000,000 bytes. Only four-input `com.microsoft::MatMulNBits` v1 with block size 128, 4 bits and accuracy level omitted, 0 or 1 is in scope. The selected parameters must be unambiguous, dense inline `raw_data` in the exact shapes above. External or overridable parameters fail. Shape alone cannot identify the source quantization format. Select the release and node explicitly and keep files immutable during inspection.
+
+### Diagnose a same-shape substitution
+
+Replace `--node-output q_linear` with `--node-output o` to bind the query source to the output projection. Both have shape 3584 × 3584. This comparison should fail even though the dimensions agree.
+
+```sh
+python3 examples/awq_matrix.py --from-capture awq-layer/capture \
+  --layer model.layers.0.self_attn.q_proj \
+  --candidate awq-layer/layer.onnx --node-output o
+```
+
+The command exits with status 1. The native message reports `B mismatch at inputs 0 and 1, output 0`. The accompanying `first_difference` points to byte 0 of `B`. The low nibble should be 7, but the candidate contains 10. The corresponding `qweight` byte is at offset **110,106,432** in the first shard. This lets a converter author inspect the source and target without executing the exported graph.
+
+After the native checker rejects a conversion, Python compares the buffers in `B`, `zeros`, `scales` order to locate an example. The native group-first diagnostic may therefore identify a different mismatch. `source_nibble` and `target_nibble` are 0 for low and 1 for high. A scale difference points to both bytes of the corresponding F16 value. If invalid source scales prevent a reference conversion, only the native error is available. The localization is an additional diagnostic outside the proof.

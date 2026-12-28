@@ -147,3 +147,17 @@ python3 examples/awq_matrix.py --index ./model.safetensors.index.json \
 | `raw.scales` | F16 [G,N] | `scales` | F32 [N,G] |
 
 工具限定 AWQ GEMM 顺序、无符号 4 位权重和零点、正的正规 F16 比例因子。输入组数为 2 至 148 的偶数，输出字数为 1 至 2,368，核验文件上限 75,000,000 字节，头部上限 64,000 字节。适配器会预留完整的头部额度。ONNX 文件上限 150,000,000 字节。只支持四输入 `com.microsoft::MatMulNBits` v1，块大小 128，4 位，精度级别省略或为 0、1。三个参数必须按表中形状作为无歧义的内嵌稠密 `raw_data` 提供，拒绝外部参数与可由输入覆盖的参数。形状不能单独确定源格式，使用者仍需确认模型版本和节点对应关系，并在检查期间保持文件不变。
+
+### 即使形状相同也能定位错误绑定
+
+把 `--node-output q_linear` 换成 `--node-output o`，会把查询投影的源参数与输出投影的参数进行比较。两者都是 3584 × 3584。以下命令应返回状态 1。
+
+```sh
+python3 examples/awq_matrix.py --from-capture awq-layer/capture \
+  --layer model.layers.0.self_attn.q_proj \
+  --candidate awq-layer/layer.onnx --node-output o
+```
+
+原生检查器报告 `B mismatch at inputs 0 and 1, output 0`。附带的 `first_difference` 指出 `B` 的第 0 号字节不一致，低半字节期望 7、实为 10，与之对应的 `qweight` 字节位于第一个分片的文件偏移 **110,106,432**。因此无需运行候选图，就能追溯源参数和导出结果。
+
+原生检查器拒绝后，Python 按 `B`、`zeros`、`scales` 的顺序寻找一处差异。原生检查按输入组扫描，可能先报告另一处错误。`source_nibble` 和 `target_nibble` 使用 0 表示低半字节、1 表示高半字节。比例因子的差异会指向源文件中相应 F16 值的两个字节。若源比例因子无效，无法生成参考转换，工具只报告原生错误。定位信息是证明以外的辅助诊断。

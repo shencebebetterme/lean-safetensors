@@ -77,7 +77,7 @@ def select(path, indexed, layer, group):
                 raise ValueError(f"file changed while reading {key}")
         ranges[key] = {"file": filename, "http_range": span["http_range"]}
         if group is None:
-            ranges[key]["shape"] = shape
+            ranges[key].update(shape=shape, file_offsets=[lo, end])
     if any(identity(p.stat()) != sig for p, sig in files.items()):
         raise ValueError("release changed during projection selection")
     return data, ranges

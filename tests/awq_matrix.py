@@ -72,6 +72,53 @@ class MatrixExport(unittest.TestCase):
         self.assertIn("B mismatch", err["message"])
         self.assertFalse(self.witness.exists())
 
+    def test_mismatch_addresses(self):
+        # Toggle one nibble in either half of the target. The omitted AWQ
+        # permutation uses different source bytes for logical lanes 3 and 5.
+        cases = [
+            # field, changed byte, mask, input or group, column, source, relative offset
+            ("B", 13 * 128 + 127, 16, 255, 13, "qweight", (255 * 32 + 1) * 4 + 3),
+            ("B", 11 * 128, 1, 0, 11, "qweight", 6),
+            ("zeros", 13, 16, 1, 13, "qzeros", (32 + 1) * 4 + 3),
+            ("zeros", 11, 1, 0, 11, "qzeros", 6),
+            ("scales", 2047, 1, 1, 255, "scales", 1022),
+        ]
+        for key, byte, mask, row, col, source, delta in cases:
+            model = onnx.load_from_string(self.raw)
+            value = next(t for t in model.graph.initializer if t.name == data.QUERY + "." + key)
+            changed = bytearray(value.raw_data)
+            changed[byte] ^= mask
+            value.raw_data = bytes(changed)
+            self.model.write_bytes(model.SerializeToString())
+            result = self.cli("--index", self.index, "--layer", self.name,
+                              "--node-output", "q_linear", code=1)
+            with self.subTest(field=key, byte=byte):
+                self.assertFalse(result["native"]["ok"])
+                err = result["first_difference"]
+                self.assertEqual((err["initializer"], err["byte"], err["output"]), (key, byte, col))
+                self.assertEqual(err["expected"] ^ err["actual"], mask)
+                self.assertEqual(err["input" if key == "B" else "group"], row)
+                self.assertEqual(err["file"], f"source-{source}.safetensors")
+                snapshot = (self.folder / err["file"]).read_bytes()
+                base = 8 + int.from_bytes(snapshot[:8], "little")
+                self.assertEqual(err["file_offset"], base + delta)
+                if key == "scales":
+                    self.assertEqual(err["source_bytes"], 2)
+                else:
+                    self.assertEqual(err["source_nibble"], int(col == 11))
+                    self.assertEqual(err["target_nibble"], int(mask == 16))
+                    digit = (snapshot[base + delta] >> (4 * err["source_nibble"])) & 15
+                    self.assertEqual(digit, err["expected_digit"])
+                    self.assertEqual(digit ^ 1, err["actual_digit"])
+
+    def test_invalid_source_keeps_native_error(self):
+        self.tensors["scales"][0, 0] = 0
+        save_file(self.tensors, self.file)
+        result = self.cli("--file", self.file, "--node-output", "q_linear", code=1)
+        self.assertFalse(result["native"]["ok"])
+        self.assertIn("scale or zero-point mismatch", result["message"])
+        self.assertNotIn("first_difference", result)
+
     def test_node_ambiguity_and_inline_buffers(self):
         for fault in ("duplicate", "external", "override", "alias", "opset", "producer"):
             model = onnx.load_from_string(self.raw)

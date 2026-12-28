@@ -38,6 +38,14 @@ def convert(tensors, name, *, sequential=False):
             "scales": s.T.astype(np.float32, order="C")}
 
 
+class ConversionRejected(ValueError):
+    """Preserve the native JSON object for callers that produce structured reports."""
+
+    def __init__(self, name, text):
+        self.native = json.loads(text)
+        super().__init__(f"{name} conversion rejected: {text[:400]}")
+
+
 def verify(tensors, name, converted, *, output=None):
     """Check all raw and packed fields with the native Lean validator."""
     fields = {f"raw.{key}": tensors[f"{name}.{key}"] for key in ("qweight", "qzeros", "scales")}
@@ -46,6 +54,8 @@ def verify(tensors, name, converted, *, output=None):
         save_file({**fields, **converted}, path)
         proc = subprocess.run([CHECKER, "--matrix", "--", path], capture_output=True,
                               encoding="utf-8", timeout=240)
+        if proc.returncode == 1 and not proc.stderr.strip():
+            raise ConversionRejected(name, proc.stdout)
         if proc.returncode or proc.stderr.strip():
             raise ValueError(f"{name} conversion rejected: {(proc.stderr or proc.stdout)[:400]}")
         result = json.loads(proc.stdout)
