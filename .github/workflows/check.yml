@@ -23,5 +23,5 @@ jobs:
           auto-config: "false"
           build: "true"
           use-github-cache: "false"
-      - run: python3 -m pip install --only-binary=:all: -r tests/requirements.txt
+      - run: "python3 -m pip install --only-binary=:all: -r tests/requirements.txt"
       - run: scripts/check.sh --all
