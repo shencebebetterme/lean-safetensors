@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import time
+import urllib.error
 import urllib.request
 
 CHECKER = Path(__file__).resolve().parents[1] / ".lake/build/bin/safetensors-check"
@@ -32,7 +34,22 @@ def url_for(repo, revision, filename):
     return f"https://huggingface.co/{repo}/resolve/{revision}/{filename}"
 
 
-def byte_range(url, lo, hi, opener=urllib.request.urlopen):
+def open_remote(request, *, timeout):
+    """Retry transient failures while connecting. Never retry malformed data."""
+    for attempt in range(3):
+        try:
+            return urllib.request.urlopen(request, timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            if attempt == 2 or exc.code not in (408, 500, 502, 503, 504):
+                raise
+            exc.close()
+        except (urllib.error.URLError, ConnectionError, TimeoutError):
+            if attempt == 2:
+                raise
+        time.sleep(2**attempt)
+
+
+def byte_range(url, lo, hi, opener=open_remote):
     """Reject full-object fallback, shifted ranges, compression and short bodies."""
     request = urllib.request.Request(url, headers={
         "Range": f"bytes={lo}-{hi}", "Accept-Encoding": "identity",
@@ -96,7 +113,7 @@ def sharded_example(tensor=None, *, list_all=False):
     """Fixed four-shard example. Never follow arbitrary URLs from an index."""
     repo, rev = MODELS["qwen7b"]
     index_url = f"https://huggingface.co/{repo}/resolve/{rev}/model.safetensors.index.json"
-    with urllib.request.urlopen(index_url, timeout=30) as response:
+    with open_remote(index_url, timeout=30) as response:
         payload = response.read(1_000_001)
         if response.status != 200 or len(payload) > 1_000_000:
             raise ValueError("unexpected response for the pinned index")

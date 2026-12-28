@@ -27,6 +27,24 @@ class Ranges(unittest.TestCase):
             return Response(b"01234567")
         self.assertEqual(hub.byte_range(URL, 0, 7, opener), (b"01234567", 200))
 
+    def test_retry(self):
+        failed = hub.urllib.error.URLError("temporary loss of connectivity")
+        with patch.object(hub.time, "sleep") as pause, patch.object(
+                hub.urllib.request, "urlopen", side_effect=[failed, Response(b"01234567")]) as fetch:
+            self.assertEqual(hub.byte_range(URL, 0, 7), (b"01234567", 200))
+            self.assertEqual(fetch.call_count, 2)
+            pause.assert_called_once_with(1)
+        with patch.object(hub.time, "sleep"), patch.object(
+                hub.urllib.request, "urlopen", side_effect=failed) as fetch:
+            with self.assertRaises(hub.urllib.error.URLError):
+                hub.byte_range(URL, 0, 7)
+            self.assertEqual(fetch.call_count, 3)
+        for bad in (Response(b"01234567", 200), Response(b"123")):
+            with patch.object(hub.urllib.request, "urlopen", return_value=bad) as fetch:
+                with self.assertRaises(ValueError):
+                    hub.byte_range(URL, 0, 7)
+                self.assertEqual(fetch.call_count, 1)
+
     def test_bad_ranges(self):
         body = b"01234567"
         for reply in (
