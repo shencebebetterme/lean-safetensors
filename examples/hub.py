@@ -86,30 +86,32 @@ def capture(url, fetch=byte_range):
     return prefix + header, size
 
 
-def run_check(path, options, tensor, list_all):
+def run_check(path, options, tensor, list_all, rows=None):
     cmd = [CHECKER, "--json", *options]
     if list_all:
         cmd.append("--list")
     if tensor is not None:
         cmd.extend(["--tensor", tensor])
+    if rows is not None:
+        cmd.extend(["--rows", str(rows[0]), str(rows[1])])
     p = subprocess.run([*cmd, path], text=True, capture_output=True, timeout=60)
     if p.returncode not in (0, 1):
         raise RuntimeError(f"checker failed ({p.returncode}): {p.stderr[:300]}")
     return json.loads(p.stdout)
 
 
-def inspect(url, tensor=None, *, list_all=False):
+def inspect(url, tensor=None, *, list_all=False, rows=None):
     data, size = capture(url)
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "header.bin"
         path.write_bytes(data)
-        report = run_check(path, ["--remote-size", str(size)], tensor, list_all)
+        report = run_check(path, ["--remote-size", str(size)], tensor, list_all, rows)
     report["path"] = url
     report["range_body_bytes"] = len(data)
     return report
 
 
-def sharded_example(tensor=None, *, list_all=False):
+def sharded_example(tensor=None, *, list_all=False, rows=None):
     """Fixed four-shard example. Never follow arbitrary URLs from an index."""
     repo, rev = MODELS["qwen7b"]
     index_url = f"https://huggingface.co/{repo}/resolve/{rev}/model.safetensors.index.json"
@@ -131,7 +133,7 @@ def sharded_example(tensor=None, *, list_all=False):
             (folder / name).write_bytes(data)
             options.extend(["--shard-size", name, str(size)])
             ranges[name] = len(data)
-        result = run_check(path, options, tensor, list_all)
+        result = run_check(path, options, tensor, list_all, rows)
     result["path"] = result["index"] = index_url
     result["range_body_bytes"] = sum(ranges.values())
     if result["ok"]:
@@ -148,6 +150,12 @@ def sharded_example(tensor=None, *, list_all=False):
     return result
 
 
+def row_number(value):
+    if not re.fullmatch(r"[0-9]{1,20}", value) or int(value) >= 2**64:
+        raise argparse.ArgumentTypeError("expected 1 to 20 decimal digits within uint64")
+    return int(value)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", help="minilm, qwen, qwen7b, smollm, or owner/model with --revision")
@@ -156,7 +164,12 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--list", action="store_true", help="return every tensor and its file-local range")
     mode.add_argument("--tensor", help="look up a tensor after checking the full layout")
+    parser.add_argument("--rows", nargs=2, action="append", type=row_number, metavar=("START", "COUNT"),
+                        help="plan a first-axis range for --tensor without fetching its bytes")
     args = parser.parse_args()
+    if args.rows and (args.tensor is None or len(args.rows) != 1):
+        parser.error("use --rows once with --tensor NAME")
+    rows = args.rows[0] if args.rows else None
     if args.model in MODELS:
         if args.revision:
             parser.error("presets already pin the revision")
@@ -169,10 +182,10 @@ def main():
         parser.error("run lake build safetensors-check first")
     try:
         if args.model == "qwen7b" and args.filename is None:
-            report = sharded_example(args.tensor, list_all=args.list)
+            report = sharded_example(args.tensor, list_all=args.list, rows=rows)
         else:
             url = url_for(repo, revision, args.filename or "model.safetensors")
-            report = inspect(url, args.tensor, list_all=args.list)
+            report = inspect(url, args.tensor, list_all=args.list, rows=rows)
     except (ValueError, OSError, RuntimeError, http.client.HTTPException,
             subprocess.TimeoutExpired) as exc:
         raise SystemExit(f"Hub inspection failed: {exc}") from None

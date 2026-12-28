@@ -18,6 +18,7 @@ python3 examples/demo.py --output sample
 check=.lake/build/bin/safetensors-check
 "$check" --list sample/valid.safetensors
 "$check" --json --tensor weight sample/valid.safetensors
+"$check" --tensor packed --rows 1 1 sample/packed.safetensors
 "$check" --byte 81 sample/packed.safetensors
 "$check" --index --tensor weight sample/model.safetensors.index.json
 "$check" --remote-size 68719476832 sample/remote.header
@@ -29,7 +30,19 @@ check=.lake/build/bin/safetensors-check
 - 两个合法分片也可能配上过期索引。`sample/misplaced.index.json` 把 `bias` 指向了第二个文件，检查器会报告实际所在的第一个文件。
 - 截断样本应有 16 字节的数据区，实有 15 字节。重叠样本中 `weight` 从偏移 3 开始，上一个张量在偏移 4 结束。二者都会返回退出码 `1`。
 
-若能访问 Hugging Face，可运行 `python3 examples/hub.py qwen7b --tensor model.layers.0.input_layernorm.weight`，用固定版本的公开模型重现实验中的 HTTP 区间读取。脚本把原始索引和四份头部一并交给 Lean，通过四个 `--shard-size` 参数提供远端长度。Lean 检查布局、每个张量所在的分片和声明的载荷总长。
+## 定位一行词嵌入
+
+Qwen2.5-7B-Instruct 的 `model.embed_tokens.weight` 是形状为 `[152064, 3584]` 的 BF16 矩阵，共 1,089,994,752 字节。访问 Hugging Face 时，可以运行以下命令定位下标为 42 的一行。
+
+```sh
+python3 examples/hub.py qwen7b --tensor model.embed_tokens.weight --rows 42 1
+```
+
+脚本把原始索引、四份头部及远端长度交给 Lean。核对全部张量后，`selected.rows.http_range` 给出第一个分片内的 **`bytes=310432-317599`**，恰好覆盖该行 3,584 个元素所需的 7,168 字节。脚本只输出读取计划，实验没有请求这段权重数据。完整张量的范围保留在外层 `selected.http_range`。
+
+`--tensor 名称 --rows 起始行 行数` 从 0 开始计数，沿第 0 轴选取连续的整行。本地文件、分片索引和头部快照都支持这一用法。起始行与行数之和不得超过第一维，越界和标量查询均会失败。行数为 0 时允许从末尾开始。零行或任一维为 0 时，`rows.http_range` 和 `rows.file_offsets` 都为 `null`，无需请求字节。
+
+F4、F6 可能让相邻行共用一个字节。例如上面的 `packed` 样本中，下标为 1 的行占用张量内的位区间 `[12,24)`。读取 `bytes=81-82` 后应跳过开头的 4 位。`leading_bits` 和 `trailing_bits` 分别表示两端要跳过的位数。程序描述连续位流中的位置，不解释数值编码。[行区间定理](SafeTensors/Rows.lean) 证明规划出的每个字节都包含所选元素的位，且全部所需位都在范围内。
 
 ## 验证内容
 
@@ -48,4 +61,6 @@ scripts/check.sh --all
 python3 scripts/replay.py
 ```
 
-与 `safetensors==0.8.0` 的 Rust 实现交叉验证时，共同规则下的 1,783 个接受或拒绝结果全部相同。按报告的偏移切出 1,175 个张量，与参考实现逐字节一致。另有 6 个 JSON 严格性差异单独记录。用 Hugging Face 官方工具生成 5 种分片方案，共 49 个分片，170 个张量区间的内容均与 NumPy 原始数据相同。Linux 上可运行 `python3 scripts/io_probe.py`，区分程序请求的头部长度与标准库缓冲产生的实际系统调用读取量。
+与 `safetensors==0.8.0` 的 Rust 实现交叉验证时，共同规则下的 1,783 个接受或拒绝结果全部相同。按报告的偏移切出 1,175 个张量，与参考实现逐字节一致。另有 6 个 JSON 严格性差异单独记录。用 Hugging Face 官方工具生成 5 种分片方案，共 49 个分片，170 个张量区间的内容均与 NumPy 原始数据相同。
+
+[按行读取测试](tests/rows.py) 在 848 个由 Rust 解析的小型布局上枚举 30,528 个请求，并用 Rust 的 `get_slice` 和 NumPy 直接核对另 280 个切片。对于从第一维末尾开始的空切片，Rust 0.8.0 会拒绝，规划器返回空请求。测试单独记录了 25 个此类差异。Linux 上可运行 `python3 scripts/io_probe.py`，区分程序请求的头部长度与标准库缓冲产生的实际系统调用读取量。

@@ -68,6 +68,9 @@ def main():
         subprocess.run([BIN, "--list", "valid.safetensors"], cwd=directory, check=True)
         print("\nResolve a packed byte shared by two F6 elements", flush=True)
         subprocess.run([BIN, "--byte", "81", "packed.safetensors"], cwd=directory, check=True)
+        print("\nPlan the second packed row and account for the neighboring bits", flush=True)
+        subprocess.run([BIN, "--tensor", "packed", "--rows", "1", "1", "packed.safetensors"],
+                       cwd=directory, check=True)
         print("\nLocate a weight after checking both local shards and their index", flush=True)
         subprocess.run([BIN, "--index", "--tensor", "weight", "model.safetensors.index.json"],
                        cwd=directory, check=True)

@@ -30,6 +30,8 @@ open Lean SafeTensors
 #print axioms Tensor.selectRows_bits
 #print axioms Tensor.selectRows_empty_iff
 #print axioms Inspection.row_range
+#print axioms Inspection.row_byte_iff
+#print axioms Shards.row_owners
 #print axioms Shards.checkMap_iff
 #print axioms Shards.validateIndex_iff
 #print axioms Shards.declared_iff_present

@@ -167,6 +167,67 @@ class Reader(unittest.TestCase):
                     self.assertEqual(loc[field], {"linear": linear, "indices": rev[::-1], "bit": within})
         self.check(data[:-1], "truncated", "--byte", str(base))
 
+    def test_rows(self):
+        data = frame({
+            "bias": tensor("F32", [], [0, 4]),
+            "packed": tensor("F6_E3M2", [4], [4, 7]),
+            "tail": tensor("U8", [1], [7, 8]),
+        }, b"abcdefgh")
+        base = len(data) - 4
+        args = ("--tensor", "packed", "--rows")
+        full = self.check(data, None, "--tensor", "packed")["tensors"][0]
+        one = self.check(data, None, *args, "1", "1")["tensors"][0]
+        self.assertEqual(one.pop("rows"), {
+            "start": 1, "count": 1, "bit_offsets": [6, 12], "bit_count": 6,
+            "file_offsets": [base, base+2], "byte_count": 2, "leading_bits": 6,
+            "trailing_bits": 4, "http_range": f"bytes={base}-{base+1}",
+        })
+        self.assertEqual(one, full)
+        text = invoke(*args, "1", "1", self.path).stdout
+        self.assertIn("skip 6 leading and 4 trailing bits", text)
+        self.assertNotIn(full["http_range"], text)
+        empty = self.check(data, None, *args, "1", "0")["tensors"][0]["rows"]
+        self.assertEqual(empty, {
+            "start": 1, "count": 0, "bit_offsets": [6, 6], "bit_count": 0,
+            "file_offsets": None, "byte_count": 0, "leading_bits": 0,
+            "trailing_bits": 0, "http_range": None,
+        })
+        self.assertIn("no HTTP range", invoke(*args, "4", "0", self.path).stdout)
+        for start, count in [(4, 1), (5, 0), (2, 3), (2**64-1, 1)]:
+            failure = self.check(data, "rows_out_of_bounds", *args, str(start), str(count))
+            self.assertEqual((failure["tensor"], failure["axis_size"]), ("packed", 4))
+        self.check(data, "scalar_rows", "--tensor", "bias", "--rows", "0", "0")
+        self.check(data, "missing_tensor", "--tensor", "absent", "--rows", "0", "0")
+        self.check(data[:-1], "truncated", *args, "0", "0")
+
+    def test_rows_boundaries(self):
+        args = ("--tensor", "t", "--rows")
+        huge = 2**64 - 1
+        for shape, count in [([0] + [huge]*4096, 0), ([huge, 0, huge, huge], huge)]:
+            data = frame({"t": tensor("F4", shape, [0, 0])})
+            plan = self.check(data, None, *args, "0", str(count))["tensors"][0]["rows"]
+            self.assertEqual(plan["bit_offsets"], [0, 0])
+            self.assertIsNone(plan["http_range"])
+            self.check(data, "rows_out_of_bounds", *args, str(count), "1")
+        # A constant-size capture for a payload near the maximum legal bit count.
+        n = 2**61-1
+        header = frame({"t": tensor("U8", [n], [0, n])})
+        total = len(header)+n
+        report = self.check(header, None, "--remote-size", str(total), *args, str(n-1), "1")
+        self.assertEqual(report["requested_bytes"], len(header))
+        plan = report["tensors"][0]["rows"]
+        self.assertEqual(plan["bit_offsets"], [(n-1)*8, n*8])
+        self.assertEqual(plan["http_range"], f"bytes={total-1}-{total-1}")
+
+    def test_rows_usage(self):
+        for args in [("--rows", "0", "1"), ("--list", "--rows", "0", "1"),
+                     ("--tensor", "t", "--rows"), ("--tensor", "t", "--rows", "0"),
+                     ("--tensor", "t", "--rows", "0", "1", "--rows", "0", "1")]:
+            invoke(*args, self.path, status=2)
+        for bad in ["", "-1", "+1", " 1", "1.5", "1e0", "1_0", "١", str(2**64), "9"*50000]:
+            invoke("--tensor", "t", "--rows", bad, "1", self.path, status=2)
+            invoke("--tensor", "t", "--rows", "0", bad, self.path, status=2)
+
     def test_remote_and_sparse(self):
         size = 64 * 1024**3
         header = frame({"embed": tensor("BF16", [2**21, 2**14], [0, size])})

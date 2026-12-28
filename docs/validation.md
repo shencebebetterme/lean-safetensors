@@ -15,6 +15,8 @@ The profile follows the [Safetensors format description](https://github.com/safe
 | Byte ownership and indexing | [`unique_owner`](../SafeTensors/Access.lean) counts descriptor occurrences. `element_access` bounds the containing byte of each bit of each legal row-major element. |
 | Reverse indexing | [`coordinates_spec`, `Index.coordinates_rowMajor` and `Inspection.locate_file_bit`](../SafeTensors/Locate.lean) prove row-major coordinate round trips and reconstruct an absolute packed bit address. |
 | Inclusive range for a nonempty tensor | [`Inspection.absolute_range`](../SafeTensors/File.lean) proves both endpoints lie in the file and the range spans precisely the declared number of bits. |
+| Selecting first-axis rows | [`Tensor.selectRows_iff`, `selectRows_bits` and `selectRows_empty_iff`](../SafeTensors/Rows.lean) prove exact acceptance, bit coverage in both directions and the no-request condition. |
+| Minimum byte range for those rows | [`Inspection.row_range`, `row_byte_iff`, `BitSpan.trim_spec` and `Shards.row_owners`](../SafeTensors/Rows.lean) prove minimality, per-byte necessity, both residual bit offsets and shard ownership. |
 | Encoding payloads | [`validate_pack`, `unpack_pack` and `pack_unpack`](../SafeTensors/Payload.lean) cover arbitrary lists of tensor slices. The reverse direction assumes an accepted layout and returns descriptors in physical order. |
 
 The list-based payload codec is a specification and reference implementation. It is separate from the header-only CLI. A file-level `Inspection` contains evidence that its length prefix decodes as claimed, its header fits, and its decoded descriptor list passes `validate` for the remaining length. Completeness applies to the layout check on decoded descriptors. It makes no assertion that every possible byte serialization will decode.
@@ -54,6 +56,26 @@ The test uses the official [safetensors 0.8.0](https://pypi.org/project/safetens
 Observed on x86-64 Linux with Python 3.13.2 and random seed 23294. Both readers accepted 364 shared-profile files and rejected 1,419. For every accepted file the test takes the reported absolute offsets, slices the input bytes, and compares them to the Rust outputs by tensor name. All 1,175 slices, shapes and dtypes agreed. Finite differential tests check the adapters and the chosen interpretation of the spec. They do not establish universal Rust equivalence.
 
 The [shard inventory check](shards.md) uses Hugging Face Hub 1.3.5 and the same Safetensors and NumPy versions. Its 170 slices are a separate test from the 1,175 above.
+
+### Row planning tests
+
+For a validated tensor with shape `[d, ...]` and `d > 0`, the planner uses `byteCount × 8 / d` as the row stride in bits. Lean proves this equals the product of the remaining dimensions times the dtype width. If `d = 0`, only `--rows 0 0` can succeed. The implementation avoids computing a suffix product that could be enormous after a zero. Planning takes a fixed number of arithmetic operations after inspection and lookup, regardless of the row count.
+
+For a nonempty bit span `[u,v)` and tensor file offset `B`, the inclusive range is `[B + ⌊u/8⌋, B + ⌊(v−1)/8⌋]`. The proof relates this to all choices of a legal multidimensional index and an in-element bit. Any covering byte interval must contain the plan. Each individual byte in it is necessary. The file reader still depends on the measured size and the decoded descriptors, and the command only reports a range.
+
+[`tests/rows.py`](../tests/rows.py) iterates all 22 dtype tags with first dimensions 0 through 4. Tails include the empty shape, each single dimension 0 through 4, `[2,3]` and `[2,0]`. Whole tensors must be byte-aligned. For each of 848 layouts parsed by Rust, the test enumerates every pair of start and count from 0 through 5. A Python oracle enumerates legal coordinates in [C order](https://github.com/safetensors/safetensors/blob/v0.8.0/README.md#format) and labels every bit position of the returned buffer. It compares the exact set of touched bytes, offsets and residuals with the CLI.
+
+| Result | Requests |
+|---|---:|
+| Nonempty, byte-aligned rows | 2,414 |
+| Nonempty, with packed neighboring bits | 117 |
+| Empty selection or zero-width rows | 3,424 |
+| Out of bounds | 24,573 |
+| **Total** | **30,528** |
+
+The planner has its own contract. Rust's [slice implementation](https://github.com/safetensors/safetensors/blob/v0.8.0/safetensors/src/slice.rs) can reject sub-byte boundaries. The packed tests use Rust's whole-tensor bytes and the independent position oracle. No bit significance or packed scalar decoding is assumed.
+
+The same test writes 25 arrays using the official NumPy serializer. For 280 in-bounds selections, `safe_open(...).get_slice("t")[start:stop]`, NumPy and the planned file bytes agree. There are 25 additional empty slices beginning exactly at the end of the axis. Rust 0.8.0 rejects that start index. The planner accepts the empty interval, matching NumPy, and emits no range. The test checks this difference separately.
 
 ## How many bytes are read?
 

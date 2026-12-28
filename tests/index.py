@@ -59,6 +59,28 @@ class Index(unittest.TestCase):
         self.assertIn("shards=2", invoke("--index", self.path).stdout)
         invoke("--remote-size", "5", "--index", self.path, status=2)
 
+    def test_rows(self):
+        idx = {"weight_map": self.entries}
+        failure = self.check(idx, "scalar_rows", "--tensor", "y", "--rows", "0", "1")
+        self.assertEqual(failure["shard"], self.b)
+        data = frame({"y": tensor("F16", [3, 2], [0, 12]),
+                      "__metadata__": {"origin": "second file"}}, bytes(range(12)))
+        self.second.write_bytes(data)
+        args = ("--tensor", "y", "--rows", "1", "2")
+        local = self.check(idx, None, *args)
+        selected, = local["tensors"]
+        self.assertEqual(selected["shard"], self.b)
+        self.assertEqual(selected["rows"]["file_offsets"], [len(data)-8, len(data)])
+        self.assertEqual(selected["rows"]["byte_count"], 8)
+        sizes = ["--shard-size", self.a, str(self.first.stat().st_size),
+                 "--shard-size", self.b, str(len(data))]
+        self.first.write_bytes(self.first.read_bytes()[:-1])
+        self.assertEqual(self.check(idx, "truncated", *args)["shard"], self.a)
+        self.second.write_bytes(data[:-12])
+        remote = json.loads(invoke("--index", "--json", *args, *sizes, self.path).stdout)
+        self.assertEqual(remote["tensors"], local["tensors"])
+        self.assertEqual(remote["requested_bytes"], local["requested_bytes"])
+
     def test_captures(self):
         self.path.write_text(json.dumps({"weight_map": self.entries}))
         a, b = self.first.stat().st_size, self.second.stat().st_size

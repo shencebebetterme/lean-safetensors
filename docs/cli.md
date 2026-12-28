@@ -3,13 +3,14 @@
 [README](../README.md) · [Verification and evidence](validation.md)
 
 ```text
-safetensors-check [--json] [--list | --tensor NAME | --byte OFFSET] [--remote-size BYTES | --index [--shard-size FILE BYTES]...] [--] FILE...
+safetensors-check [--json] [--list | --tensor NAME [--rows START COUNT] | --byte OFFSET] [--remote-size BYTES | --index [--shard-size FILE BYTES]...] [--] FILE...
 ```
 
 - `--index` checks Hugging Face shard indices and all referenced files. Pass one `--shard-size FILE BYTES` per shard to use header captures with their reported remote lengths. See the [separate index schema and profile](shards.md). The rest of this page describes single-file and capture modes.
 - Local mode reads the prefix and header of each regular file and obtains the complete size from file metadata. The CLI does not open network connections or load a tensor framework.
 - `--remote-size BYTES` accepts exactly one local capture and supplies the full length of the remote object. Fetch the first eight bytes, interpret them as an unsigned little-endian length `N`, and reject lengths over 100,000,000 or longer than the available file. Keep the exact first `8 + N` bytes, including padding. Use an immutable version for both range requests and the size. The checker cannot confirm remote availability.
 - `--list` adds tensors ordered by their payload intervals. `--tensor NAME` returns only the requested entry after validating the complete layout. Looking up a nonexistent name fails the file.
+- `--rows START COUNT` selects consecutive first-axis rows of `--tensor NAME`. Available for files, captures and indices. The checker plans the range without reading its payload.
 - `--byte OFFSET` resolves an absolute file byte in local or capture mode. It requires a single-file address space and cannot be combined with `--index`.
 - `--json` produces a JSON object per input line of output, including failures. Each row has schema `lean-safetensors/v1`, the input `path`, `source` (`file` or `capture`) and `ok`. With no JSON flag, valid reports go to stdout and errors to stderr.
 - `--` ends option processing. Use it before paths beginning with a hyphen. `--help` and `--version` are available as standalone commands.
@@ -54,6 +55,44 @@ Summary counts always describe the whole file. `header_bytes` excludes the eight
 
 Retain integer precision when integrating with runtimes that default to binary64 JSON numbers. Dimensions and offsets may exceed 2⁵³.
 
+## First-axis row plans
+
+For tensor shape `[d, ...]`, choose the zero-based, half-open interval `[START, START + COUNT)` on the first axis and take all coordinates along the other axes. For a vector, each row is one element. The strict bound is `START + COUNT ≤ d`. A request longer than the available rows fails. Scalars have no first axis.
+
+Each argument takes 1 to 20 ASCII decimal digits and must fit an unsigned 64-bit integer. The sum is computed exactly. Missing, duplicate or malformed `--rows` arguments and using the option without `--tensor` give status `2`. A valid request syntax with a missing tensor, scalar or out-of-bounds interval gives status `1`.
+
+```sh
+.lake/build/bin/safetensors-check --json --tensor packed --rows 1 1 sample/packed.safetensors
+```
+
+Use **`tensors[0].rows.http_range`** for the planned request. The outer `tensors[0].http_range` still describes the whole tensor. For the [four-shard Hub example](hub.md#one-embedding-row), use `selected.rows.http_range` and `selected.shard`. Each offset is relative to the associated file or tensor, even when using a global index.
+
+The example above adds this `rows` object to the original tensor record.
+
+```json
+{
+  "start": 1,
+  "count": 1,
+  "bit_offsets": [12, 24],
+  "bit_count": 12,
+  "file_offsets": [81, 83],
+  "byte_count": 2,
+  "http_range": "bytes=81-82",
+  "leading_bits": 4,
+  "trailing_bits": 0
+}
+```
+
+`bit_offsets` is the exact half-open interval in the packed stream, relative to the tensor's first bit. `file_offsets` is the smallest enclosing half-open byte interval measured from the start of the file. `http_range` uses an inclusive last byte. The 4 leading bits of byte 81 in this F6 example belong to row 0. A decoder should skip `leading_bits`, consume `bit_count` and ignore `trailing_bits`. Each skip is between 0 and 7 and
+
+```text
+8 × byte_count = leading_bits + bit_count + trailing_bits
+```
+
+The plan describes bit positions. Decoding the actual numeric representation remains the caller's responsibility. Packed neighbors can appear at either end. Avoid treating a rounded byte range as an independently encoded row.
+
+If `COUNT = 0` or any dimension is zero, a legal selection has no bits. Both `http_range` and `file_offsets` are null. The two bit offsets coincide, and the bit, byte and skip counts are zero. `START = d` is allowed only with `COUNT = 0`. For example, `--rows 1 0` on the F6 sample retains `bit_offsets: [12,12]` and requests no bytes. The [comparison notes](validation.md#row-planning-tests) cover the upstream slicing policy.
+
 ## From storage offset to row-major index
 
 A damaged storage block can be associated with a specific tensor without loading its values. With the demo files above, run
@@ -89,5 +128,7 @@ Every failure includes `code` and `message`. Count mismatches include `expected`
 | `truncated`, `trailing` | The final tensor boundary differs from the payload size |
 | `outside_payload` | The requested absolute byte lies in the prefix or header, or past the payload |
 | `missing_tensor` | The selected tensor name was absent |
+| `scalar_rows` | A scalar has no first axis, including for a zero-row query |
+| `rows_out_of_bounds` | The requested end exceeds `axis_size` on the first axis |
 
 The first failing condition determines the diagnostic. An invalid file can have several defects.

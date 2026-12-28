@@ -68,6 +68,35 @@ class Ranges(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "invalid header size"):
                 hub.capture(URL, lambda *a: (n.to_bytes(8, "little"), 200))
 
+    def test_single_row_plan_only_fetches_metadata(self):
+        header = b'{"x":{"dtype":"F6_E2M3","shape":[4],"data_offsets":[0,3]}}'
+        base = len(header) + 8
+        replies = [
+            Response(len(header).to_bytes(8, "little"), 206, f"bytes 0-7/{base+3}"),
+            Response(header, 206, f"bytes 8-{base-1}/{base+3}"),
+        ]
+        with patch.object(hub.urllib.request, "urlopen", side_effect=replies) as fetch:
+            result = hub.inspect(URL, "x", rows=(1, 1))
+            self.assertEqual([call.args[0].get_header("Range") for call in fetch.call_args_list],
+                             ["bytes=0-7", f"bytes=8-{base-1}"])
+        self.assertEqual(result["range_body_bytes"], base)
+        plan = result["tensors"][0]["rows"]
+        self.assertEqual(plan["http_range"], f"bytes={base}-{base+1}")
+        self.assertEqual((plan["leading_bits"], plan["trailing_bits"]), (6, 4))
+
+    def test_row_usage_before_network(self):
+        for args in [["--rows", "1", "1"], ["--tensor", "x", "--rows", "1"],
+                     ["--tensor", "x", "--rows", "1", "1", "--rows", "2", "0"],
+                     ["--tensor", "x", "--rows", "1_0", "0"],
+                     ["--tensor", "x", "--rows", "0", str(2**64)],
+                     ["--tensor", "x", "--rows", "9" * 50000, "0"]]:
+            with patch.object(sys, "argv", ["hub.py", "minilm", *args]), \
+                    patch.object(hub.urllib.request, "urlopen") as fetch, \
+                    patch.object(sys, "stderr", io.StringIO()), self.assertRaises(SystemExit) as bad:
+                hub.main()
+            self.assertEqual(bad.exception.code, 2)
+            fetch.assert_not_called()
+
     def test_pinned_and_local_name(self):
         model, rev = hub.MODELS["minilm"]
         for args in [(model, "main", "model.safetensors"),
@@ -82,7 +111,7 @@ class Checkpoint(unittest.TestCase):
         self.mapping = {f"x{i}": f"model-{i:05d}-of-00004.safetensors" for i in range(1, 5)}
         self.index = {"metadata": {"total_size": 4}, "weight_map": self.mapping.copy()}
 
-    def scan(self, index, name="x2", list_all=False):
+    def scan(self, index, name="x2", list_all=False, rows=None):
         def capture(url):
             key = next(k for k, file in self.mapping.items() if url.endswith("/" + file))
             raw = json.dumps({key: {"shape": [1], "dtype": "U8", "data_offsets": [0, 1]}}).encode()
@@ -90,7 +119,42 @@ class Checkpoint(unittest.TestCase):
         raw = index if isinstance(index, bytes) else json.dumps(index).encode()
         with patch.object(hub, "capture", capture), patch.object(
                 hub.urllib.request, "urlopen", return_value=Response(raw, 200)):
-            return hub.sharded_example(name, list_all=list_all)
+            return hub.sharded_example(name, list_all=list_all, rows=rows)
+
+    def test_sharded_rows(self):
+        report = self.scan(self.index, rows=(0, 1))
+        self.assertEqual(report["selected"]["shard"], self.mapping["x2"])
+        self.assertEqual(report["selected"]["rows"]["http_range"], report["selected"]["http_range"])
+        self.assertEqual(self.scan(self.index, rows=(1, 1))["code"], "rows_out_of_bounds")
+        broken = {**self.index, "metadata": {"total_size": 5}}
+        self.assertEqual(self.scan(broken, rows=(0, 0))["code"], "total_size")
+
+    def test_embedding_row(self):
+        # Synthetic inventory using the public dimensions and shard-1 header size.
+        name = "model.embed_tokens.weight"
+        mapping = {name: self.mapping["x1"], **{k: v for k, v in self.mapping.items() if k != "x1"}}
+        size = 152064 * 3584 * 2
+        index = {"metadata": {"total_size": size + 3}, "weight_map": mapping}
+
+        def capture(url):
+            key = next(k for k, file in mapping.items() if url.endswith("/" + file))
+            dims, dtype, n = ([152064, 3584], "BF16", size) if key == name else ([1], "U8", 1)
+            raw = json.dumps({key: {"shape": dims, "dtype": dtype, "data_offsets": [0, n]}}).encode()
+            if key == name:
+                raw = raw.ljust(9368, b" ")
+            return len(raw).to_bytes(8, "little") + raw, len(raw) + 8 + n
+
+        with patch.object(hub, "capture", side_effect=capture) as fetch, patch.object(
+                hub.urllib.request, "urlopen", return_value=Response(json.dumps(index).encode(), 200)):
+            result = hub.sharded_example(name, rows=(42, 1))
+        self.assertEqual(fetch.call_count, 4)
+        self.assertEqual(result["selected"]["shard"], mapping[name])
+        self.assertEqual(result["selected"]["rows"], {
+            "start": 42, "count": 1, "byte_count": 7168,
+            "bit_offsets": [2408448, 2465792], "bit_count": 57344,
+            "leading_bits": 0, "trailing_bits": 0,
+            "file_offsets": [310432, 317600], "http_range": "bytes=310432-317599",
+        })
 
     def test_checked_ranges(self):
         report = self.scan(self.index)

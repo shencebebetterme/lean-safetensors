@@ -17,6 +17,28 @@ Use `--list` to build a loading plan for the whole model. Each entry includes th
 python3 examples/hub.py qwen7b --list > /tmp/qwen-ranges.json
 ```
 
+## One embedding row
+
+The [pinned Qwen2.5-7B-Instruct index](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct/blob/a09a35458c702b33eeacc393d103063234e8bc28/model.safetensors.index.json) places `model.embed_tokens.weight` in `model-00001-of-00004.safetensors`. Reproduce a row plan after checking the entire index and all four layouts.
+
+```sh
+python3 examples/hub.py qwen7b --tensor model.embed_tokens.weight --rows 42 1
+```
+
+In the measured response, the tensor starts at file byte 9,376 and has shape `[152064, 3584]`. Each BF16 row occupies 3,584 × 2 = 7,168 bytes. Row 42 begins at 9,376 + 42 × 7,168 = 310,432. The `selected.rows` record was
+
+```json
+{
+  "start": 42, "count": 1,
+  "bit_offsets": [2408448, 2465792], "bit_count": 57344,
+  "file_offsets": [310432, 317600], "byte_count": 7168,
+  "leading_bits": 0, "trailing_bits": 0,
+  "http_range": "bytes=310432-317599"
+}
+```
+
+The adapter downloaded 66,616 bytes of metadata and issued no request for the planned 7,168 payload bytes. A downstream loader can pair `selected.rows.http_range` with the URL in `shards` whose `shard` matches `selected.shard`. Keep the revision pinned. A null range means no request is necessary. Single-file presets expose the same plan under `tensors[0].rows`.
+
 ## Measured public checkpoints
 
 Each link pins the revision used in the experiment. File bytes include all Safetensors prefixes, headers and payloads. Range bytes count just the bodies of the successful HTTP 206 responses. They exclude the index, protocol overhead and redirects.

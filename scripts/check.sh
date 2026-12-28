@@ -18,5 +18,6 @@ if [[ ${1:-} != "--lean" ]]; then
 fi
 if [[ ${1:-} == "--all" ]]; then
   python3 tests/differential.py
+  python3 tests/rows.py
   python3 tests/shard_writer.py
 fi

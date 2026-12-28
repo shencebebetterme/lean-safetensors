@@ -1,4 +1,5 @@
 import SafeTensors.Locate
+import SafeTensors.Index
 
 /-!
 Plan a single inclusive range for consecutive first-axis rows, using only
@@ -72,7 +73,7 @@ namespace Tensor
 
 /-- Strict first-axis selection. Calculate the stride from the checked
 extent in constant work. For a zero first axis the only legal query is
-`(0, 0)`; avoid multiplying a potentially enormous suffix of the shape. -/
+`(0, 0)`. Avoid multiplying a potentially enormous suffix of the shape. -/
 def selectRows (t : Tensor) (start count : Nat) : Except RowIssue BitSpan :=
   match t.shape with
   | [] => .error .scalar
@@ -222,5 +223,43 @@ theorem Inspection.row_range {r : Inspection} {t : Tensor} (ht : t ∈ r.tensors
   have size := r.size_eq
   refine ⟨?_, ?_, ?_, ?_, minimal⟩ <;>
     simp only [Tensor.fileOffsets, Tensor.byteCount] at * <;> omega
+
+/-- Every requested byte, including each rounded edge, contains a bit in
+the selected rows. This characterization also rules out internal gaps. -/
+theorem Inspection.row_byte_iff {r : Inspection} {t : Tensor} (ht : t ∈ r.tensors)
+    {start count lo hi : Nat} {s : BitSpan}
+    (ok : t.selectRows start count = .ok s)
+    (found : s.httpRange? (t.fileOffsets r.headerBytes).1 = some (lo, hi)) (pos : Nat) :
+    lo ≤ pos ∧ pos ≤ hi ↔
+      ∃ i, t.InRows start count i ∧ pos = (t.fileOffsets r.headerBytes).1 + i / 8 := by
+  simp only [Tensor.selectRows_bits (r.layout.sized t ht) ok]
+  unfold BitSpan.httpRange? at found
+  split at found
+  case isFalse => contradiction
+  simp only [Option.some.injEq, Prod.mk.injEq] at found
+  constructor
+  · intro inside
+    -- The first byte can also contain a suffix of the preceding row.
+    by_cases first : pos = lo
+    · exact ⟨s.first, by omega⟩
+    · exact ⟨(pos - (t.fileOffsets r.headerBytes).1) * 8, by omega⟩
+  · rintro ⟨i, inside, posEq⟩
+    omega
+
+/-- In a checked shard set, the name and filename match the index and
+every byte of the plan resolves back to that same tensor. -/
+theorem Shards.row_owners {index : Shards.Manifest} {shards : List Shards.Shard}
+    (checked : Shards.validateIndex index shards = none)
+    {shard : Shards.Shard} (hs : shard ∈ shards) {t : Tensor} (ht : t ∈ shard.file.tensors)
+    {start count lo hi : Nat} {s : BitSpan}
+    (ok : t.selectRows start count = .ok s)
+    (found : s.httpRange? (t.fileOffsets shard.file.headerBytes).1 = some (lo, hi)) :
+    (t.name, shard.filename) ∈ index.weights ∧
+      ∀ pos, lo ≤ pos → pos ≤ hi → shard.file.owner? pos = some t := by
+  refine ⟨(Shards.declared_iff_present checked _ _).mpr ⟨shard, hs, rfl, t, ht, rfl⟩, ?_⟩
+  intro pos lower upper
+  obtain ⟨left, _, right, _⟩ := Inspection.row_range ht ok found
+  exact Inspection.owner_iff.mpr
+    ⟨ht, Nat.le_trans left lower, Nat.lt_of_le_of_lt upper right⟩
 
 end SafeTensors

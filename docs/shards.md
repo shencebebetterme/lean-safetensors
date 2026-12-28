@@ -39,6 +39,14 @@ Every referenced filename is opened once. Its complete layout must pass the sing
 
 With `--json`, each index gets one line with `schema` equal to `lean-safetensors/index-v1` and `source` equal to `index`. Success includes `index_bytes`, `shard_count`, `tensor_count`, `data_bytes`, `declared_size` (or `null`) and `requested_bytes`. The latter counts the index and all length prefixes and headers. `--list` and `--tensor NAME` add the same tensor records as single-file mode plus `shard`. All file offsets and ranges are local to that shard.
 
+Add `--rows START COUNT` to select a [range of rows](cli.md#first-axis-row-plans) within the named tensor. For example,
+
+```sh
+"$check" --index --json --tensor weight --rows 1 1 sample/model.safetensors.index.json
+```
+
+The planned slice is `bytes=78-83` in the second shard. [`Shards.row_owners`](../SafeTensors/Rows.lean) proves that the name and file appear together in the checked index, and that every byte of this plan resolves to the selected tensor. The same checks apply to header captures.
+
 ## Remote shard captures
 
 Use a local copy of the original index and the first `8 + N` bytes of each shard, with the filenames from the index. Pass one `--shard-size FILE BYTES` for **every** shard and exactly one index path. Each size is the complete length reported by the server. The reader rejects extra or missing names with `capture_set` before opening any shard. Supplying a complete nonempty shard where a capture is expected triggers `capture_length`. No sparse files are necessary.
