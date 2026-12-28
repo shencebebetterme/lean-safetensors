@@ -72,6 +72,11 @@ open Lean SafeTensors
 #print axioms AWQ.dense_fixed
 #print axioms AWQ.dense_limit
 #print axioms AWQ.Field.digit_spec
+#print axioms AWQ.Half.subnormal_exact
+#print axioms AWQ.Half.scale_exact
+#print axioms AWQ.repackMatrix_normal
+#print axioms AWQ.repackMatrix_exact
+#print axioms AWQ.repackMatrix_dot
 #print axioms AWQ.Matrix.conversion
 #print axioms AWQ.Matrix.zero_pair
 #print axioms AWQ.Matrix.projection
@@ -93,6 +98,12 @@ open Lean SafeTensors
 #print axioms AWQ.Greedy.Trace.robustPath
 #print axioms AWQ.Greedy.Trace.token_wins
 #print axioms AWQ.Greedy.Trace.reversal
+#print axioms AWQ.Greedy.Packed.Within.word_lt
+#print axioms AWQ.Greedy.Packed.Scores.checked
+#print axioms AWQ.Greedy.Packed.Step.strict
+#print axioms AWQ.Greedy.Packed.Step.reversed
+#print axioms AWQ.Greedy.Packed.Run.checked
+#print axioms AWQ.Greedy.Packed.Run.path
 
 -- Audit all theorems in every imported project module, including private
 -- lemmas. Fail on a project axiom or a transitive dependency outside Lean's

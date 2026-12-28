@@ -76,8 +76,34 @@ class Decoder(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "pairs"):
             runtime.convert(dict(t, **{name + ".qweight": invalid}), name)
         t[name + ".scales"][0, 0] = np.nan
-        with self.assertRaisesRegex(ValueError, "positive normal"):
+        with self.assertRaisesRegex(ValueError, "positive finite"):
             runtime.convert(t, name)
+
+    def test_every_positive_f16_scale(self):
+        # Exercise all 1,023 positive subnormals and 30,720 positive normals.
+        # One repeated value keeps the group count even and N divisible by 8.
+        bits = np.arange(1, 31_745, dtype=np.uint16)
+        bits[-1] = 1
+        a = bits.view("<f2").reshape(2, -1)
+        name = data.QUERY
+        t = {name + ".qweight": np.zeros((256, a.shape[1] // 8), np.int32),
+             name + ".qzeros": np.zeros((2, a.shape[1] // 8), np.int32),
+             name + ".scales": a}
+        converted = runtime.convert(t, name)
+        report = runtime.verify(t, name, converted)
+        self.assertEqual(report["checked_coefficients"], 256 * a.shape[1])
+        np.testing.assert_array_equal(converted["scales"].T, a.astype("<f4"))
+        # Flushing even one valid subnormal to zero is a conversion error.
+        converted["scales"][0, 0] = 0
+        with self.assertRaisesRegex(ValueError, "mismatch"):
+            runtime.verify(t, name, converted)
+        for invalid in (0, 0x8000, 0x8001, 0xBC00, 0x7C00, 0x7E00, 0xFFFF):
+            bits[0] = invalid
+            with self.subTest(invalid=invalid):
+                with self.assertRaisesRegex(ValueError, "positive finite"):
+                    runtime.convert(t, name)
+                with self.assertRaisesRegex(ValueError, "mismatch"):
+                    runtime.verify(t, name, converted)
 
     def test_mutations_in_every_matrix_field(self):
         t, name = tiny().tensors, data.QUERY

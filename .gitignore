@@ -18,3 +18,17 @@ f16.bin
 embedding.bin
 tokenizer.json
 /.reference/
+# Optional full-checkpoint generation. Keep weights and private request logs local.
+*.safetensors.partial
+/qwen-awq/
+/qwen-run/
+/qwen-verified/
+/qwen-answers/
+generation.json
+matrices.json
+verification.json
+# Per-prompt evidence contains full local logits and token IDs.
+Stepa[0-9]*.lean
+Stepb[0-9]*.lean
+Answers.lean
+answers.json

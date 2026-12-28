@@ -1,4 +1,5 @@
 import SafeTensors.AWQGroup
+import SafeTensors.AWQScale
 
 /-!
 Translation validation of an entire AWQ projection, including the packed
@@ -57,8 +58,8 @@ def checkByte (j : J) (i : P) : Bool :=
 
 def checkColumn (j : J) : Bool :=
   let scale := a.scales.half g (Group.col p j)
-  scale.normal &&
-    decide ((a.widened.word (Group.col p j) g).bits = scale.widen) &&
+  scale.positive &&
+    decide ((a.widened.word (Group.col p j) g).bits = scale.scaleBits) &&
     decide (a.zeroCode g p j = a.qzeros.digit g p j) &&
     (List.finRange 64).all (a.checkByte g p j)
 
@@ -67,10 +68,10 @@ def check : Bool :=
     (List.finRange n).all fun q => (List.finRange 8).all (a.checkColumn i q)
 
 theorem column (ok : a.check = true) (j : J) :
-    ((a.source g p).scales j).normal = true ∧
-    (a.target g p).scales j = ((a.source g p).scales j).widen ∧
+    ((a.source g p).scales j).positive = true ∧
+    (a.target g p).scales j = ((a.source g p).scales j).scaleBits ∧
     a.zeroCode g p j = (a.source g p).qzeros.read j ∧
-    ∀ i, (a.target g p).weights j i = (repackWith slot (a.source g p)).weights j i := by
+    ∀ i, (a.target g p).weights j i = (repackMatrix (a.source g p)).weights j i := by
   have groups := List.all_eq_true.mp ok g (List.mem_finRange _)
   have packs := List.all_eq_true.mp groups p (List.mem_finRange _)
   have checked := List.all_eq_true.mp packs j (List.mem_finRange _)
@@ -84,13 +85,13 @@ theorem column (ok : a.check = true) (j : J) :
 /-- Every byte, scale bit pattern and zero digit of the serialized
 initializer agrees with AWQ repacking for this group. -/
 theorem conversion (ok : a.check = true) :
-    a.target g p = repackWith slot (a.source g p) := by
-  have weights : (a.target g p).weights = (repackWith slot (a.source g p)).weights :=
+    a.target g p = repackMatrix (a.source g p) := by
+  have weights : (a.target g p).weights = (repackMatrix (a.source g p)).weights :=
     funext fun j => funext (a.column g p ok j).2.2.2
-  have zeros : (a.target g p).zeros = (repackWith slot (a.source g p)).zeros := by
+  have zeros : (a.target g p).zeros = (repackMatrix (a.source g p)).zeros := by
     funext j
     exact congrArg (pair · 0) (a.column g p ok j).2.2.1
-  have scales : (a.target g p).scales = (repackWith slot (a.source g p)).scales :=
+  have scales : (a.target g p).scales = (repackMatrix (a.source g p)).scales :=
     funext fun j => (a.column g p ok j).2.1
   change Target.mk (a.target g p).weights (a.target g p).zeros (a.target g p).scales = _
   rw [weights, zeros, scales]
@@ -113,13 +114,13 @@ theorem zero_pair (ok : a.check = true) (b : Fin h) (j : J) :
 /-- Every group contributes the same exact numbers for any integer-scaled
 input. A shared dyadic unit can encode any vector of finite binary32 values. -/
 theorem group_dot (ok : a.check = true) (x : K → Int) (j : J) :
-    dot x (a.target g p).coeff j = dot x (a.source g p).coeff j := by
+    dot x (a.target g p).coeff j = dot x (a.source g p).matrixCoeff j := by
   rw [a.conversion g p ok]
-  exact repack_dot _ _ _ (a.column g p ok j).1
+  exact repackMatrix_dot _ _ _ (a.column g p ok j).1
 
 theorem projection (ok : a.check = true) (x : Fin (2 * h) → K → Int) (j : J) :
     ((List.finRange (2 * h)).map fun i => dot (x i) (a.target i p).coeff j).sum =
-    ((List.finRange (2 * h)).map fun i => dot (x i) (a.source i p).coeff j).sum := by
+    ((List.finRange (2 * h)).map fun i => dot (x i) (a.source i p).matrixCoeff j).sum := by
   simp only [a.group_dot _ p ok]
 
 /-- The physical [N,G,64] layout used by the reader is the row-major

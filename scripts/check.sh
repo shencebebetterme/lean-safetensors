@@ -28,4 +28,5 @@ if [[ ${1:-} == "--all" ]]; then
   python3 tests/qwen_layer.py
   python3 tests/reports.py
   python3 tests/greedy.py
+  python3 tests/qwen_generation.py
 fi

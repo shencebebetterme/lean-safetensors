@@ -13,3 +13,4 @@ import SafeTensors.AWQOrder
 import SafeTensors.AWQMatrix
 import SafeTensors.AWQActivation
 import SafeTensors.AWQGeneration
+import SafeTensors.AWQPacked

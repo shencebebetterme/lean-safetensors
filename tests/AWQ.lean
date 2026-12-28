@@ -22,7 +22,17 @@ example : (Half.mk 0 4).widen = 0x38800000 ∧
     (Half.mk 0 60).widen = 0x3f800000 := by
   decide +kernel
 
--- Unsupported scales fail even in a lane whose centered code is zero.
+-- The matrix checker also accepts positive subnormals. No flush-to-zero.
+example : (Half.mk 1 0).scaleBits = 0x33800000 ∧
+    (Half.mk 255 3).scaleBits = 0x387fc000 ∧
+    (Half.mk 0 4).scaleBits = 0x38800000 ∧
+    (Half.mk 255 123).scaleBits = 0x477fe000 := by
+  decide +kernel
+
+example : [(Half.mk 0 0), ⟨0,128⟩, ⟨0,124⟩, ⟨1,124⟩, ⟨1,128⟩].all
+    (fun h => !h.positive) = true := by decide +kernel
+
+-- The single-group profile continues to require positive normals.
 example : [(Half.mk 0 0), ⟨255,3⟩, ⟨0,124⟩, ⟨1,124⟩, ⟨0,188⟩].all
     (fun h => !h.normal) = true := by decide +kernel
 
@@ -101,3 +111,21 @@ example : Greedy.Winner logits.y 0 := (logits.winners (by decide +kernel)).2
 
 example : ({logits with runner := 2}).result.ok = false ∧
     ({logits with chosen := 1, runner := 0}).result.ok = false := by decide +kernel
+
+section PackedLogits
+open Greedy.Packed
+
+-- Low word first. Before the winner come +minSubnormal, -zero, -maxFinite.
+private def packedGood : Scores :=
+  ⟨[⟨3,0xff7fffff8000000000000001⟩], 0x3f800000, [⟨1,0x3f7fffff⟩]⟩
+
+example : packedGood.check 5 3 = true ∧
+    packedGood.data = [1,0x80000000,0xff7fffff,0x3f800000,0x3f7fffff] := by decide +kernel
+
+example : packedGood.check 4 3 = false ∧ packedGood.check 5 2 = false ∧
+    ({packedGood with before := [⟨3,0xff8000008000000000000001⟩]}).check 5 3 = false ∧
+    ({packedGood with before := [⟨3,0xff7fffff7fc0000000000001⟩]}).check 5 3 = false ∧
+    ({packedGood with before := [⟨3,0xff7fffff3f80000000000001⟩]}).check 5 3 = false ∧
+    ({packedGood with after := [⟨1,0x100000000⟩]}).check 5 3 = false := by decide +kernel
+
+end PackedLogits
