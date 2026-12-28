@@ -9,8 +9,9 @@ export LEAN_NUM_THREADS="${LEAN_NUM_THREADS:-4}"
 lake build
 lake env lean -DwarningAsError=true tests/Layout.lean
 lake env lean -DwarningAsError=true tests/AWQ.lean
+lake env lean -DwarningAsError=true tests/BF16.lean
 lake env lean -DwarningAsError=true tests/Axioms.lean
-lake env leanchecker SafeTensors Main AwqCheck --verbose
+lake env leanchecker SafeTensors Main AwqCheck Bf16Check --verbose
 if [[ ${1:-} != "--lean" ]]; then
   python3 tests/cli.py
   python3 tests/index.py
@@ -26,6 +27,7 @@ if [[ ${1:-} == "--all" ]]; then
   python3 tests/awq.py
   python3 tests/awq_group.py
   python3 tests/awq_matrix.py
+  python3 tests/bf16.py
   python3 tests/qwen_layer.py
   python3 tests/reports.py
   python3 tests/greedy.py

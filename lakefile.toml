@@ -1,7 +1,7 @@
 name = "lean-safetensors"
 version = "0.1.0"
 leanOptions = { warningAsError = true }
-defaultTargets = ["SafeTensors", "safetensors-check", "awq-check"]
+defaultTargets = ["SafeTensors", "safetensors-check", "awq-check", "bf16-check"]
 
 [[lean_lib]]
 name = "SafeTensors"
@@ -13,3 +13,7 @@ root = "Main"
 [[lean_exe]]
 name = "awq-check"
 root = "AwqCheck"
+
+[[lean_exe]]
+name = "bf16-check"
+root = "Bf16Check"

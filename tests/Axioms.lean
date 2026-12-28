@@ -142,3 +142,32 @@ run_cmd do
     count := count + 1
   if count == 0 then throwError "no project theorems audited"
   logInfo "SafeTensors theorem dependencies checked"
+
+#print axioms BF16.nearest_of_inside
+#print axioms BF16.Nearest.unique
+#print axioms BF16.grid32_exact
+#print axioms BF16.rn32
+#print axioms BF16.rnInt
+#print axioms BF16.widen
+#print axioms BF16.i8_exact
+#print axioms BF16.u8_exact
+#print axioms BF16.Params.scale_spec
+#print axioms BF16.Params.correct
+#print axioms BF16.bitsAt_le
+#print axioms BF16.Matrix.maximum
+#print axioms BF16.Matrix.cell
+#print axioms BF16.Matrix.count
+#print axioms BF16.Matrix.changed
+#print axioms BF16.dense_spec
+#print axioms BF16.Order.permutation
+#print axioms BF16.Repair.origin
+#print axioms BF16.Repair.source_dot
+#print axioms BF16.fits_iff
+#print axioms BF16.pairSafe_spec
+#print axioms BF16.change_weight
+#print axioms BF16.change_activation
+#print axioms BF16.Train.rounding
+#print axioms BF16.Train.positions
+#print axioms BF16.Train.repaired
+#print axioms BF16.Train.up_delta
+#print axioms BF16.Train.down_delta

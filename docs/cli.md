@@ -173,3 +173,28 @@ A rejected file returns JSON with `ok: false` and `message`, and exits 1. Usage 
 After `lake build`, `python3 -S examples/qwen_excerpt.py --json` writes a single `lean-safetensors/qwen-excerpt-v1` object to stdout. Replay diagnostics go to stderr. `--output DIR` also retains a generated Lean module and the JSON audit in a new directory. The command uses two scalar reports shipped here and runs offline. It reads no checkpoint payload.
 
 In the bundled experiment, `histories` is 29, `complete` is 21 and `steps` is 413. The `comparisons` field counts 22 baseline/control pairs. Of these, `equal` counts ten matching ID lists and `reversals` describes twelve first-token changes. `pairwise_score_words` is 96. `normalized_gap_checks` counts eight RMS-normalized gaps checked from the reported integer aggregates. The [excerpt proof](generation.md#replay-the-public-evidence) concerns two candidates at a time. Use `awq-check --trace` above for complete vocabulary rows.
+
+## Check a BF16 export and an optional row repair
+
+```sh
+.lake/build/bin/bf16-check [--repair] [--] source.safetensors observations.safetensors
+```
+
+Use two local files with little-endian contiguous fields. This command reads both files in full and checks their layouts. It opens no network connections. The source must consist of 1–512 nonempty BF16 vectors and matrices. For each source name `X`, put the following tensors in the observations file. Extra tensors are rejected.
+
+| BF16 source | Required observations |
+|---|---|
+| Vector `[N]` | `X.F32` of type F32 and shape `[N]`, including the exact zero sign |
+| Signed projection `[N,K]` | `X.B` of type I8 and shape `[K,N]`, `X.scale` F32 scalar, `X.zero` I8 scalar, `X.peak` U32 `[2]` |
+| Unsigned table `[N,K]` | `X.B` of type U8 and shape `[N,K]`, `X.scale` F32 scalar, `X.zero` U8 scalar, `X.peak` U32 `[2]` |
+| Each signed projection with `--repair` | Also `X.order` I64 `[K]` and `X.reordered` I8 `[K,N]` |
+
+`X.peak` gives any zero-based `[output,input]` coordinate attaining the maximum absolute source value `P`. The scanner checks that it occurs and no larger magnitude occurs. The profile requires finite values, a positive peak, an even input width on signed matrices and a positive finite scale. It rounds `2P/254` or `2P/255` to binary32 for I8 or U8 respectively, rounds each value divided by that scale to binary32, then rounds to an integer. Every rounding uses nearest with ties to even. I8 uses zero point 0 and requires magnitudes at most 127. U8 adds 128 and clips to [0,255].
+
+`ideal_differences` counts cells whose output byte would change if both intermediate binary32 roundings were removed. In the signed profile the checker additionally requires each such difference to be a half-peak value with magnitude 63 in the graph and 64 under the exact ratio. A different case triggers a failure. The check asserts no universal restriction on other quantizers.
+
+With `--repair` there must be a signed matrix. Every order must be a permutation. Every new row must equal the original row specified by its order. For each column the sum of the signed weights in any adjacent pair of rows starting at an even row must lie in [−128,128]. This last test is equivalent to avoiding signed 16-bit saturation of the raw two-product sum for **every** pair of unsigned activation bytes. It precedes zero-point correction.
+
+The checker caps both files at 1,100,000,000 bytes each and each header at 2,000,000 bytes. `N` is at most 200,000, `K` at most 8,192 and each matrix at most 150,000,000 elements. The output is one JSON object. A valid object includes `rows`, `repair` and `projections`. Scale and peak fields are unsigned bit patterns. Exit codes are 0 for success, 1 for a file or conversion error and 2 for usage errors.
+
+The [reader](../Bf16Check.lean) and [matrix proof](../SafeTensors/BF16Matrix.lean) operate on supplied fields. The caller must bind the observations to the intended graph, including the activation Gather. Use trusted, immutable inputs and keep observations private. They include model weights.
