@@ -171,3 +171,13 @@ run_cmd do
 #print axioms BF16.Train.repaired
 #print axioms BF16.Train.up_delta
 #print axioms BF16.Train.down_delta
+#print axioms BF16.Matrix.half_count
+#print axioms BF16.Boundary.exact
+#print axioms BF16.Boundary.different
+#print axioms BF16.Boundary.invariant
+#print axioms BF16.Summary.correct
+#print axioms BF16.Summary.outside
+#print axioms BF16.Compiler.Change.correct
+#print axioms BF16.Train.Observation.first
+#print axioms BF16.Train.Observation.second
+#print axioms BF16.Train.Activation.correct

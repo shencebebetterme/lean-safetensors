@@ -66,9 +66,9 @@ private def diagnose {n k : Nat} (name : String) (m : Matrix n k) : String := Id
   for o in List.finRange n do
     for i in List.finRange k do
       let e := m.entry o i
-      if e.1 != (m.observed o i).toNat then
-        if e.1 == 256 then return s!"{name}: invalid BF16 value or understated peak at [{o.val},{i.val}]"
-        return s!"{name}: input {i.val}, output {o.val}, expected byte {e.1}, got {(m.observed o i).toNat}"
+      if e.byte != (m.observed o i).toNat then
+        if e.byte == 256 then return s!"{name}: invalid BF16 value or understated peak at [{o.val},{i.val}]"
+        return s!"{name}: input {i.val}, output {o.val}, expected byte {e.byte}, got {(m.observed o i).toNat}"
   return s!"{name}: invalid quantization"
 
 private def checkMatrix {n k : Nat} (name : String) (m : Matrix n k) : Except String Json := do
@@ -77,7 +77,7 @@ private def checkMatrix {n k : Nat} (name : String) (m : Matrix n k) : Except St
   let kind := if m.params.kind == .i8 then "I8" else "U8"
   return Json.mkObj [("name",toJson name), ("kind",toJson kind), ("values",toJson (n*k)),
     ("peak",toJson m.params.peak), ("scale",toJson m.params.scale), ("zero",toJson m.params.zero),
-    ("ideal_differences",toJson result.differences)]
+    ("ideal_differences",toJson result.differences), ("half_peaks",toJson result.halves)]
 
 private def signedMatrix (name : String) (source obs : Snapshot)
     (n h : Nat) (repair : Bool) : Except String Json := do

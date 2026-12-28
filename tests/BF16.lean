@@ -1,4 +1,5 @@
-import SafeTensors.BF16Impact
+import SafeTensors.BF16Evidence
+import SafeTensors.BF16Compiler
 
 open SafeTensors SafeTensors.BF16
 
@@ -42,9 +43,24 @@ private def moved : Repair 2 2 where
   order := ⟨⟨⟨#[1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]⟩, rfl⟩⟩
   packed := ⟨⟨#[193,0,127,129]⟩, rfl⟩
 
-example : matrix.result.valid = true ∧ matrix.result.differences = 1 ∧
+example : matrix.result.valid = true ∧ matrix.result.differences = 1 ∧ matrix.result.halves = 1 ∧
     pairSafe (h := 1) moved.packed = true := by
   decide +kernel
 
 example : moved.order.raw 0 = 1 ∧ moved.order.raw 1 = 0 := by
+  decide +kernel
+
+private def firstUp : Summary :=
+  ⟨0x3e8f, 0x3b102041, 2, 0, 2, 0, 0⟩
+
+example : firstUp.check = true ∧ { firstUp with ideal := 1 }.check = false ∧
+    { firstUp with scale := 0x3b102040 }.check = false := by decide +kernel
+
+-- The coprimality hypothesis matters. At peak = 254 and weight = 1,
+-- two close approximations disagree at 0.5, far from half the peak.
+example : let v := magnitude 0x3f80
+          let p := magnitude 0x437e
+          ¬ Nat.Coprime 127 p ∧ 2 * v ≠ p ∧
+          Boundary.Close v p 1 2 ∧ Boundary.Close v p 65537 131072 ∧
+          inside id 1 2 0 = true ∧ inside id 65537 131072 1 = true := by
   decide +kernel

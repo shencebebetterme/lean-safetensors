@@ -1,8 +1,14 @@
 # lean-safetensors
 
-[English](README.md) · [完整生成](docs/generation.zh-CN.md) · [首层实验](docs/layer.zh-CN.md) · [AWQ 转换验证](docs/awq.zh-CN.md) · [头部检查](#读取权重前核对文件布局) · [验证范围](docs/validation.md) · [命令行接口](docs/cli.md)
+[English](README.md) · [BF16 → INT8](docs/int8.zh-CN.md) · [完整生成](docs/generation.zh-CN.md) · [首层实验](docs/layer.zh-CN.md) · [AWQ 转换验证](docs/awq.zh-CN.md) · [头部检查](#读取权重前核对文件布局) · [验证范围](docs/validation.md) · [命令行接口](docs/cli.md)
 
-**从模型文件的字节偏移，一直核对到推理引擎使用的量化参数。** `safetensors-check` 检查文件布局并计算最小读取区间。`awq-check` 对照源文件中的 4 位 AWQ 权重与 ONNX Runtime 导出的打包参数，还会核对得分轨迹中的词元选择。两个原生检查器都用 Lean 4 和标准库实现。
+**从模型文件的字节偏移，一直核对到推理引擎使用的量化参数。** `safetensors-check` 检查文件布局并计算最小读取区间。`awq-check` 对照源文件中的 4 位 AWQ 权重与 ONNX Runtime 导出的打包参数，还会核对得分轨迹中的词元选择。`bf16-check` 从 BF16 追溯到 INT8 原图及重排图。三个原生检查器均使用 Lean 4 和标准库实现。
+
+## 一个舍入比特改变了首词元
+
+[Qwen2.5-0.5B-Instruct](docs/int8.zh-CN.md) 的 **494,032,768 个源参数全部复现对应导出表示**。直接用精确比例替代两步 F32 舍入，会改变 130 个投影字节。选取其中一处从 −63 改为 −64，189,696 个中间激活码仅一个变化，首词元随之改变。把这个激活码改回去，预填充全部得分和 KV 缓存摘要随之恢复。
+
+执行 `lake build` 和 `python3 -S examples/qwen_int8_excerpt.py --json` 即可[离线核对公开记录](docs/int8.zh-CN.md#如何复现)。完整实验按两种布局检查 168 个真实矩阵，并以 15,193,600 个实测分数为前提复核严格胜者。[OpenVINO 记录复核](docs/qwen-compiler.json)独立定位全部已报告的编译差异，均在半峰位置。
 
 ## 转换时少做一次置换，列车出发时间变了
 

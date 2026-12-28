@@ -40,3 +40,12 @@ impact.json
 
 # Optional local copy of the public proof excerpt.
 /qwen-excerpt/
+
+# From BF16 source to the local INT8 export and its optional certificates.
+/qwen-int8/
+/int8-run/
+/int8-proof/
+/int8-compiler/
+/int8-excerpt/
+MeasuredBridge.lean
+RecordedChanges.lean

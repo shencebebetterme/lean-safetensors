@@ -1,8 +1,14 @@
 # lean-safetensors
 
-[中文说明](README.zh-CN.md) · [Full generation](docs/generation.md) · [First layer](docs/layer.md) · [AWQ conversion](docs/awq.md) · [Header checks](#check-a-checkpoint-before-loading-its-weights) · [Verification](docs/validation.md) · [CLI](docs/cli.md)
+[中文说明](README.zh-CN.md) · [BF16 → INT8](docs/int8.md) · [Full generation](docs/generation.md) · [First layer](docs/layer.md) · [AWQ conversion](docs/awq.md) · [Header checks](#check-a-checkpoint-before-loading-its-weights) · [Verification](docs/validation.md) · [CLI](docs/cli.md)
 
-**Check the bytes an inference engine will actually use.** `safetensors-check` verifies file layout and plans minimal reads from a checkpoint. `awq-check` compares 4-bit AWQ weights with packed ONNX Runtime buffers and checks which tokens win in recorded score traces. Both native executables use Lean 4 and the standard library.
+**Check the bytes an inference engine will actually use.** `safetensors-check` verifies file layout and plans minimal reads from a checkpoint. `awq-check` compares 4-bit AWQ weights with packed ONNX Runtime buffers and checks which tokens win in recorded score traces. `bf16-check` traces BF16 parameters into the original and reordered INT8 graph. All three native executables use Lean 4 and the standard library.
+
+## One rounding bit changed the first token
+
+For [Qwen2.5-0.5B-Instruct](docs/int8.md), we reproduced the exported representations of **all 494,032,768 source parameters**. Using an exact ratio in place of two F32 roundings changes 130 projection bytes. Changing just one selected byte from −63 to −64 changed one of 189,696 intermediate activation codes and the first generated token. Reversing that activation recovered all prefill logit and KV fingerprints.
+
+[Replay the published evidence](docs/int8.md#reproduce) with `lake build` and `python3 -S examples/qwen_int8_excerpt.py --json`. The larger local experiment checks 168 real matrices against both graph layouts, then replays strict choices over 15,193,600 recorded scores. The proof assumes recorded measurements. The [OpenVINO check](docs/qwen-compiler.json) independently locates every reported compiler discrepancy at a half-peak source weight.
 
 ## A conversion error changed a train time
 

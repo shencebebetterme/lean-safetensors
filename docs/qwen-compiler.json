@@ -1,0 +1,70 @@
+{
+  "schema": "lean-safetensors/qwen-int8-compiler-v1",
+  "record_sha256": "d59fea3c7bf82e8866038ef9fc8cc5da3d04f89268db371f42bd296057e039eb",
+  "code_sha256": "4878d9d7c0661fff154544c4e803db82767b1e5cac4ef0d132c127e3a224dded",
+  "matrices": 168,
+  "elements": 357826560,
+  "half_peaks": 1075,
+  "groups": [
+    {
+      "group": 0,
+      "sha256": "11720d1f2ec774d772d816b24987683c4a63ee4b0465b7731de3d282ee20d94f",
+      "edits": 102,
+      "matrices": 18,
+      "63_to_64": 8,
+      "64_to_63": 94,
+      "routes": [
+        "Divide/constant",
+        "Divide/dynamic",
+        "Reciprocal/constant",
+        "Reciprocal/dynamic",
+        "multiply"
+      ]
+    },
+    {
+      "group": 1,
+      "sha256": "3467834b58a415342be1f41b69611a958fd66ff12c12b36322466db8658fb7b7",
+      "edits": 0,
+      "matrices": 0,
+      "63_to_64": 0,
+      "64_to_63": 0,
+      "routes": [
+        "direct"
+      ]
+    },
+    {
+      "group": 2,
+      "sha256": "bafff559c928baf8f51d82090557ba791ea45482b3d86365328ac6847bbfabbb",
+      "edits": 240,
+      "matrices": 31,
+      "63_to_64": 108,
+      "64_to_63": 132,
+      "routes": [
+        "QuantizeLinear/constant"
+      ]
+    },
+    {
+      "group": 3,
+      "sha256": "d0c35bd2a10be04b6a7589e48be35755445be6476a310139feeef247b9df4f60",
+      "edits": 116,
+      "matrices": 11,
+      "63_to_64": 116,
+      "64_to_63": 0,
+      "routes": [
+        "QuantizeLinear/dynamic"
+      ]
+    }
+  ],
+  "roots": [
+    "RecordedChanges.edits0_check",
+    "RecordedChanges.edits0_correct",
+    "RecordedChanges.edits1_check",
+    "RecordedChanges.edits1_correct",
+    "RecordedChanges.edits2_check",
+    "RecordedChanges.edits2_correct",
+    "RecordedChanges.edits3_check",
+    "RecordedChanges.edits3_correct"
+  ],
+  "declarations": 1778,
+  "scope": "Reported changes checked against both pinned files. Compiler execution is external."
+}

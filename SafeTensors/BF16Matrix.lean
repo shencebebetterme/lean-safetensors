@@ -21,17 +21,22 @@ theorem bitsAt_le {n k : Nat} (src : Field n k 2) (o : Fin n) (i : Fin k) :
     (bitsAt src o i).val = decodeLE [src.byte o i 0, src.byte o i 1] := by
   simp [bitsAt, decodeLE]
 
+structure Slot where
+  byte : Nat
+  changed : Nat
+  half : Nat
+
 /-- Materialize an array once per matrix. No unverified host lookup table
 enters the fast inner loop. -/
-structure Cache {n : Nat} (f : Fin n → Nat × Nat) where
-  values : Array (Nat × Nat)
+structure Cache {n : Nat} (f : Fin n → Slot) where
+  values : Array Slot
   size : values.size = n
   exact : ∀ i : Fin n, values[i.val]'(by rw [size]; exact i.isLt) = f i
 
 namespace Cache
-variable {n : Nat} {f : Fin n → Nat × Nat}
+variable {n : Nat} {f : Fin n → Slot}
 
-def build (g : Fin n → Nat × Nat) : Cache g :=
+def build (g : Fin n → Slot) : Cache g :=
   ⟨Array.ofFn g, by simp, by intro i; simp⟩
 
 def get (c : Cache f) (i : Fin n) := c.values[i.val]'(by rw [c.size]; exact i.isLt)
@@ -44,18 +49,21 @@ end Cache
 namespace Params
 variable (p : Params)
 
-/-- Invalid slots cannot compare equal to a byte. -/
-def slot (w : Bits) : Nat × Nat :=
-  if p.accepts w.val then (p.byte w.val, p.change w.val) else (256, 0)
+def half (w : Nat) : Nat := if 2 * magnitude w = p.peakUnits then 1 else 0
 
-theorem read (lookup : Bits → Nat × Nat) (eq : lookup = p.slot) (w : Bits) (v : UInt8) (valid : p.valid = true)
-    (ok : (lookup w).1 = v.toNat) :
-    p.Correct w.val ∧ p.byte w.val = v.toNat ∧ (lookup w).2 = p.change w.val := by
+/-- Invalid slots cannot compare equal to a byte. -/
+def slot (w : Bits) : Slot :=
+  if p.accepts w.val then ⟨p.byte w.val, p.change w.val, p.half w.val⟩ else ⟨256, 0, 0⟩
+
+theorem read (lookup : Bits → Slot) (eq : lookup = p.slot) (w : Bits) (v : UInt8) (valid : p.valid = true)
+    (ok : (lookup w).byte = v.toNat) :
+    p.Correct w.val ∧ p.byte w.val = v.toNat ∧ (lookup w).changed = p.change w.val ∧
+    (lookup w).half = p.half w.val := by
   rw [eq, slot] at ok ⊢
   split at ok
   · rename_i pass
     rw [ite_eq_left pass]
-    exact ⟨p.correct _ (p.scale_spec valid).2.1 pass, ok, rfl⟩
+    exact ⟨p.correct _ (p.scale_spec valid).2.1 pass, ok, rfl, rfl⟩
   · have : (256 : Nat) = v.toNat := ok
     have := v.toNat_lt
     omega
@@ -65,6 +73,7 @@ end Params
 structure Acc where
   valid : Bool
   differences : Nat
+  halves : Nat
   deriving Repr
 
 /-- One common traversal for [N,K] → [K,N] signed projections and
@@ -75,7 +84,7 @@ structure Matrix (n k : Nat) where
   peakOut : Fin n
   peakIn : Fin k
   params : Params
-  lookup : Bits → Nat × Nat
+  lookup : Bits → Slot
   exact : lookup = params.slot
 
 namespace Matrix
@@ -92,21 +101,25 @@ def entry (o : Fin n) (i : Fin k) := m.lookup (bitsAt m.source o i)
 
 def advance (o : Fin n) (a : Acc) (i : Fin k) : Acc :=
   let e := m.entry o i
-  ⟨a.valid && decide (e.1 = (m.observed o i).toNat), a.differences + e.2⟩
+  ⟨a.valid && decide (e.byte = (m.observed o i).toNat),
+    a.differences + e.changed, a.halves + e.half⟩
 
 def scan (a : Acc) (o : Fin n) := (List.finRange k).foldl (m.advance o) a
 
 def initial : Acc :=
-  ⟨m.params.valid && decide (m.params.peak = absolute (m.word m.peakOut m.peakIn)), 0⟩
+  ⟨m.params.valid && decide (m.params.peak = absolute (m.word m.peakOut m.peakIn)), 0, 0⟩
 
 def result := (List.finRange n).foldl m.scan m.initial
 
 def differences (o : Fin n) : Nat :=
   ((List.finRange k).map fun i => m.params.change (m.word o i)).sum
 
+def halves (o : Fin n) : Nat :=
+  ((List.finRange k).map fun i => m.params.half (m.word o i)).sum
+
 theorem row_valid (o : Fin n) (xs : List (Fin k)) (a : Acc)
     (ok : (xs.foldl (m.advance o) a).valid = true) :
-    a.valid = true ∧ ∀ i ∈ xs, (m.entry o i).1 = (m.observed o i).toNat := by
+    a.valid = true ∧ ∀ i ∈ xs, (m.entry o i).byte = (m.observed o i).toNat := by
   induction xs generalizing a with
   | nil => exact ⟨ok, by simp⟩
   | cons i is ih =>
@@ -115,7 +128,7 @@ theorem row_valid (o : Fin n) (xs : List (Fin k)) (a : Acc)
     exact ⟨head.1, fun _ mem => (List.mem_cons.mp mem).elim (by rintro rfl; exact head.2) (tail _)⟩
 
 theorem rows_valid (xs : List (Fin n)) (a : Acc) (ok : (xs.foldl m.scan a).valid = true) :
-    a.valid = true ∧ ∀ o ∈ xs, ∀ i, (m.entry o i).1 = (m.observed o i).toNat := by
+    a.valid = true ∧ ∀ o ∈ xs, ∀ i, (m.entry o i).byte = (m.observed o i).toNat := by
   induction xs generalizing a with
   | nil => exact ⟨ok, by simp⟩
   | cons o os ih =>
@@ -127,7 +140,8 @@ theorem rows_valid (xs : List (Fin n)) (a : Acc) (ok : (xs.foldl m.scan a).valid
 theorem checked (ok : m.result.valid = true) : m.params.valid = true ∧
     m.params.peak = absolute (m.word m.peakOut m.peakIn) ∧ ∀ o i,
     m.params.Correct (m.word o i) ∧ m.params.byte (m.word o i) = (m.observed o i).toNat ∧
-    (m.entry o i).2 = m.params.change (m.word o i) := by
+    (m.entry o i).changed = m.params.change (m.word o i) ∧
+    (m.entry o i).half = m.params.half (m.word o i) := by
   obtain ⟨init,pass⟩ := m.rows_valid (List.finRange n) m.initial ok
   simp only [initial, Bool.and_eq_true, decide_eq_true_eq] at init
   exact ⟨init.1, init.2, fun o i => m.params.read m.lookup m.exact _ _ init.1 (pass o (List.mem_finRange o) i)⟩
@@ -151,7 +165,7 @@ theorem row_count (ok : m.result.valid = true) (o : Fin n) (xs : List (Fin k)) (
   | nil => simp
   | cons i is ih =>
     rw [List.foldl_cons, ih]
-    simp only [advance, ((m.checked ok).2.2 o i).2.2, List.map_cons, List.sum_cons, Nat.add_assoc]
+    simp only [advance, ((m.checked ok).2.2 o i).2.2.1, List.map_cons, List.sum_cons, Nat.add_assoc]
 
 theorem rows_count (ok : m.result.valid = true) (xs : List (Fin n)) (a : Acc) :
     (xs.foldl m.scan a).differences = a.differences + (xs.map m.differences).sum := by
@@ -164,6 +178,27 @@ theorem rows_count (ok : m.result.valid = true) (xs : List (Fin n)) (a : Acc) :
 theorem count (ok : m.result.valid = true) :
     m.result.differences = ((List.finRange n).map m.differences).sum := by
   rw [result, m.rows_count ok]; exact Nat.zero_add _
+
+theorem row_halves (ok : m.result.valid = true) (o : Fin n) (xs : List (Fin k)) (a : Acc) :
+    (xs.foldl (m.advance o) a).halves =
+      a.halves + (xs.map fun i => m.params.half (m.word o i)).sum := by
+  induction xs generalizing a with
+  | nil => simp
+  | cons i is ih =>
+    rw [List.foldl_cons, ih]
+    simp only [advance, ((m.checked ok).2.2 o i).2.2.2, List.map_cons, List.sum_cons, Nat.add_assoc]
+
+theorem rows_halves (ok : m.result.valid = true) (xs : List (Fin n)) (a : Acc) :
+    (xs.foldl m.scan a).halves = a.halves + (xs.map m.halves).sum := by
+  induction xs generalizing a with
+  | nil => simp
+  | cons o os ih =>
+    rw [List.foldl_cons, ih]
+    simp only [scan, m.row_halves ok, halves, List.map_cons, List.sum_cons, Nat.add_assoc]
+
+theorem half_count (ok : m.result.valid = true) :
+    m.result.halves = ((List.finRange n).map m.halves).sum := by
+  rw [result, m.rows_halves ok]; exact Nat.zero_add _
 
 theorem signed_cell (ok : m.result.valid = true) (kind : m.params.kind = .i8)
     (o : Fin n) (i : Fin k) :

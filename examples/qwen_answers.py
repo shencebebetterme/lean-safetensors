@@ -60,8 +60,9 @@ def blocks(words):
     return "[\n" + ",\n".join(chunks) + "]"
 
 
-def encode(values, token):
-    if (values.shape != (trace.VOCAB,) or values.dtype != np.float32 or
+def encode(values, token, *, vocab=None):
+    vocab = trace.VOCAB if vocab is None else vocab
+    if (values.shape != (vocab,) or values.dtype != np.float32 or
             type(token) is not int or not 0 <= token < len(values)):
         raise ValueError("invalid vocabulary row")
     if not values[token] > 0:
@@ -70,7 +71,8 @@ def encode(values, token):
     return f"⟨{blocks(words[:token])}, 0x{words[token]:x}, {blocks(words[token+1:])}⟩"
 
 
-def step_source(name, token, x, y):
+def step_source(name, token, x, y, *, vocab=None):
+    vocab = trace.VOCAB if vocab is None else vocab
     return f"""import SafeTensors.AWQPacked
 namespace CertifiedAnswers
 open SafeTensors.AWQ.Greedy.Packed
@@ -78,25 +80,26 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 80000000
 
 def {name} : Step := ⟨{token:d},
-  {encode(x, token)},
-  {encode(y, token)}⟩
+  {encode(x, token, vocab=vocab)},
+  {encode(y, token, vocab=vocab)}⟩
 
-theorem {name}_ok : {name}.check {trace.VOCAB} = true := by decide +kernel
+theorem {name}_ok : {name}.check {vocab} = true := by decide +kernel
 end CertifiedAnswers
 """
 
 
-def run_source(label, names, tokens, complete):
+def run_source(label, names, tokens, complete, *, vocab=None):
+    vocab = trace.VOCAB if vocab is None else vocab
     status = str(complete).lower()
     lines = [f"def {label} : Run := ⟨[{', '.join(names)}]⟩",
              f"theorem {label}_tokens : {label}.tokens = {tokens} := by decide +kernel",
-             f"theorem {label}_ok : {label}.check {trace.VOCAB} {status} = true := by",
+             f"theorem {label}_ok : {label}.check {vocab} {status} = true := by",
              f"  simp only [Run.check, {label}, List.all_cons, List.all_nil,",
              "    " + ", ".join(name + "_ok" for name in names) + ", Bool.true_and]",
              "  decide +kernel",
-             f"theorem {label}_strict : ∀ s ∈ {label}.rows, s.Strict {trace.VOCAB} :=",
+             f"theorem {label}_strict : ∀ s ∈ {label}.rows, s.Strict {vocab} :=",
              f"  ({label}.checked {label}_ok).1",
-             f"theorem {label}_path (reference : Bool) (model : List Nat → Fin {trace.VOCAB} → Int)",
+             f"theorem {label}_path (reference : Bool) (model : List Nat → Fin {vocab} → Int)",
              f"    (recorded : {label}.Matches reference prompt model) : {label}.Path prompt model :=",
              f"  {label}.path {label}_ok recorded", ""]
     roots = [label + suffix for suffix in ("_tokens", "_ok", "_strict", "_path")]
@@ -125,10 +128,12 @@ def fork_source(left, right, index=1):
         "same" + suffix], None
 
 
-def sources(prompt, branches):
+def sources(prompt, branches, *, vocab=None):
     """Only bounded natural numbers and internal identifiers enter Lean syntax."""
-    if (type(prompt) is not list or not 1 <= len(prompt) <= 128 or not 1 <= len(branches) <= trace.MAX_MODES or
-            any(type(i) is not int or not 0 <= i < trace.VOCAB for i in prompt)):
+    vocab = trace.VOCAB if vocab is None else vocab
+    if (type(vocab) is not int or not 2 <= vocab <= trace.VOCAB or
+            type(prompt) is not list or not 1 <= len(prompt) <= 128 or not 1 <= len(branches) <= trace.MAX_MODES or
+            any(type(i) is not int or not 0 <= i < vocab for i in prompt)):
         raise ValueError("unexpected prompt IDs or branch count")
     files, lines, roots, forks = {}, [], [], []
     for j, (tokens, x, y) in enumerate(branches):
@@ -138,10 +143,10 @@ def sources(prompt, branches):
         for k, (token, actual, ref) in enumerate(zip(tokens, x, y, strict=True)):
             name = "abcde"[j] + str(k)
             names.append(name)
-            files["Step" + name] = step_source(name, token, actual, ref)
+            files["Step" + name] = step_source(name, token, actual, ref, vocab=vocab)
             roots.append(name + "_ok")
         label = ("baseline", "control", "control2", "control3", "control4")[j]
-        extra, theorems = run_source(label, names, tokens, tokens[-1] in trace.STOP)
+        extra, theorems = run_source(label, names, tokens, tokens[-1] in trace.STOP, vocab=vocab)
         lines += extra
         roots += theorems
     for j in range(1, len(branches)):

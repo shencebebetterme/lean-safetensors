@@ -18,6 +18,7 @@ if [[ ${1:-} != "--lean" ]]; then
   python3 tests/hub.py
   python3 tests/certificates.py
   python3 -S tests/qwen_excerpt.py
+  python3 -S examples/qwen_int8_excerpt.py --json
   python3 examples/demo.py
 fi
 if [[ ${1:-} == "--all" ]]; then
@@ -28,6 +29,7 @@ if [[ ${1:-} == "--all" ]]; then
   python3 tests/awq_group.py
   python3 tests/awq_matrix.py
   python3 tests/bf16.py
+  python3 tests/int8.py
   python3 tests/qwen_layer.py
   python3 tests/reports.py
   python3 tests/greedy.py

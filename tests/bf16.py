@@ -56,7 +56,7 @@ class BF16(unittest.TestCase):
         tensors = expected(self.x, order=[2, 3, 1, 0])
         result = self.check({NAME: self.x}, tensors, repair=True)
         self.assertEqual(result["rows"], [dict(name=NAME, kind="I8", peak=0x3E8F,
-                                                scale=0x3B102041, zero=0, values=8, ideal_differences=2)])
+                                                scale=0x3B102041, zero=0, values=8, ideal_differences=2, half_peaks=2)])
         self.assertEqual(int(tensors[NAME + ".B"][1, 0]), -63)
         tensors[NAME + ".B"][1, 0] = -64
         self.check({NAME: self.x}, tensors, repair=True, error="input 1, output 0, expected byte 193, got 192")
