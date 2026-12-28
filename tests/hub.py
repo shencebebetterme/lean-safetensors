@@ -64,7 +64,7 @@ class Checkpoint(unittest.TestCase):
         self.mapping = {f"x{i}": f"model-{i:05d}-of-00004.safetensors" for i in range(1, 5)}
         self.index = {"metadata": {"total_size": 4}, "weight_map": self.mapping.copy()}
 
-    def scan(self, index, name="x2"):
+    def scan(self, index, name="x2", list_all=False):
         def capture(url):
             key = next(k for k, file in self.mapping.items() if url.endswith("/" + file))
             raw = json.dumps({key: {"shape": [1], "dtype": "U8", "data_offsets": [0, 1]}}).encode()
@@ -72,7 +72,7 @@ class Checkpoint(unittest.TestCase):
         raw = index if isinstance(index, bytes) else json.dumps(index).encode()
         with patch.object(hub, "capture", capture), patch.object(
                 hub.urllib.request, "urlopen", return_value=Response(raw, 200)):
-            return hub.sharded_example(name)
+            return hub.sharded_example(name, list_all=list_all)
 
     def test_checked_ranges(self):
         report = self.scan(self.index)
@@ -83,6 +83,14 @@ class Checkpoint(unittest.TestCase):
         self.assertEqual(report["source"], "index_capture")
         self.assertEqual(report["requested_bytes"], report["range_body_bytes"] + report["index_bytes"])
         self.assertIsNone(self.scan(self.index, None)["selected"])
+
+    def test_list(self):
+        result = self.scan(self.index, None, list_all=True)
+        self.assertNotIn("selected", result)
+        self.assertEqual({t["name"]: t["shard"] for t in result["tensors"]}, self.mapping)
+        self.assertEqual([t["byte_count"] for t in result["tensors"]], [1, 1, 1, 1])
+        with patch.object(hub, "capture", return_value=((2).to_bytes(8, "little") + b"{}", 10)):
+            self.assertEqual(hub.inspect(URL, list_all=True)["tensors"], [])
 
     def test_index(self):
         self.assertEqual(self.scan(b'{"weight_map":{"x":"a.safetensors","x":"b.safetensors"}}')["code"],

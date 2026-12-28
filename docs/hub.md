@@ -11,6 +11,12 @@ python3 examples/hub.py qwen7b --tensor model.layers.0.input_layernorm.weight
 
 This prints the layout checks for all four shards and compares the index with the observed tensor ownership and total payload size. The selected tensor is BF16 with shape `[3584]` in shard 1. Its 7,168-byte extent gives the inclusive range `bytes=1090004128-1090011295`. The script reports that range without fetching it.
 
+Use `--list` to build a loading plan for the whole model. Each entry includes the shard filename, data offsets, file offsets and an inclusive HTTP range. Empty tensors have no HTTP range. The adapter requests no payload bytes.
+
+```sh
+python3 examples/hub.py qwen7b --list > /tmp/qwen-ranges.json
+```
+
 ## Measured public checkpoints
 
 Each link pins the revision used in the experiment. File bytes include all Safetensors prefixes, headers and payloads. Range bytes count just the bodies of the successful HTTP 206 responses. They exclude the index, protocol overhead and redirects.

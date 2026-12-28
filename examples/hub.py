@@ -69,8 +69,10 @@ def capture(url, fetch=byte_range):
     return prefix + header, size
 
 
-def run_check(path, options, tensor):
+def run_check(path, options, tensor, list_all):
     cmd = [CHECKER, "--json", *options]
+    if list_all:
+        cmd.append("--list")
     if tensor is not None:
         cmd.extend(["--tensor", tensor])
     p = subprocess.run([*cmd, path], text=True, capture_output=True, timeout=60)
@@ -79,18 +81,18 @@ def run_check(path, options, tensor):
     return json.loads(p.stdout)
 
 
-def inspect(url, tensor=None):
+def inspect(url, tensor=None, *, list_all=False):
     data, size = capture(url)
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "header.bin"
         path.write_bytes(data)
-        report = run_check(path, ["--remote-size", str(size)], tensor)
+        report = run_check(path, ["--remote-size", str(size)], tensor, list_all)
     report["path"] = url
     report["range_body_bytes"] = len(data)
     return report
 
 
-def sharded_example(tensor=None):
+def sharded_example(tensor=None, *, list_all=False):
     """Fixed four-shard example. Never follow arbitrary URLs from an index."""
     repo, rev = MODELS["qwen7b"]
     index_url = f"https://huggingface.co/{repo}/resolve/{rev}/model.safetensors.index.json"
@@ -112,13 +114,14 @@ def sharded_example(tensor=None):
             (folder / name).write_bytes(data)
             options.extend(["--shard-size", name, str(size)])
             ranges[name] = len(data)
-        result = run_check(path, options, tensor)
+        result = run_check(path, options, tensor, list_all)
     result["path"] = result["index"] = index_url
     result["range_body_bytes"] = sum(ranges.values())
     if result["ok"]:
         if result["declared_size"] is None:
             raise ValueError("expected total_size for this pinned checkpoint")
-        result["selected"] = result.pop("tensors", [None])[0]
+        if not list_all:
+            result["selected"] = result.pop("tensors", [None])[0]
         result["file_bytes"] = sum(r["file_bytes"] for r in result["shards"])
         for row in result["shards"]:
             row["path"] = url_for(repo, rev, row["shard"])
@@ -133,7 +136,9 @@ def main():
     parser.add_argument("model", help="minilm, qwen, qwen7b, smollm, or owner/model with --revision")
     parser.add_argument("--revision", help="40-character commit ID for a custom model")
     parser.add_argument("--filename", help="individual file instead of the preset default")
-    parser.add_argument("--tensor", help="look up a tensor after checking the full layout")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--list", action="store_true", help="return every tensor and its file-local range")
+    mode.add_argument("--tensor", help="look up a tensor after checking the full layout")
     args = parser.parse_args()
     if args.model in MODELS:
         if args.revision:
@@ -147,10 +152,10 @@ def main():
         parser.error("run lake build safetensors-check first")
     try:
         if args.model == "qwen7b" and args.filename is None:
-            report = sharded_example(args.tensor)
+            report = sharded_example(args.tensor, list_all=args.list)
         else:
             url = url_for(repo, revision, args.filename or "model.safetensors")
-            report = inspect(url, args.tensor)
+            report = inspect(url, args.tensor, list_all=args.list)
     except (ValueError, OSError, RuntimeError, http.client.HTTPException,
             subprocess.TimeoutExpired) as exc:
         raise SystemExit(f"Hub inspection failed: {exc}") from None
