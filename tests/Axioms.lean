@@ -1,0 +1,33 @@
+import SafeTensors
+import Lean
+
+open Lean SafeTensors
+
+#print axioms validate_iff
+#print axioms unique_owner
+#print axioms element_access
+#print axioms range_safe
+#print axioms readLength_sound
+#print axioms split_frame
+#print axioms frame_split
+#print axioms validate_pack
+#print axioms unpack_pack
+#print axioms pack_unpack
+
+-- Audit all theorems in every imported project module, including private
+-- lemmas. Fail on a project axiom or a transitive dependency outside Lean's
+-- standard logical axioms, even when the build itself would only warn.
+run_cmd do
+  let env ← getEnv
+  let mut count := 0
+  for (decl, info) in env.constants.toList do
+    unless info.isTheorem || info.isAxiom do continue
+    let some idx := env.getModuleIdxFor? decl | continue
+    unless (`SafeTensors).isPrefixOf env.header.moduleNames[idx.toNat]! do continue
+    if info.isAxiom then throwError "unexpected axiom {decl}"
+    for ax in ← collectAxioms decl do
+      unless #[`propext, `Classical.choice, `Quot.sound].contains ax do
+        throwError "{decl} depends on unexpected axiom {ax}"
+    count := count + 1
+  if count == 0 then throwError "no project theorems audited"
+  logInfo "SafeTensors theorem dependencies checked"

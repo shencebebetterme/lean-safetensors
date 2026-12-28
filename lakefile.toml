@@ -1,0 +1,6 @@
+name = "lean-safetensors"
+version = "0.1.0"
+defaultTargets = ["SafeTensors"]
+
+[[lean_lib]]
+name = "SafeTensors"

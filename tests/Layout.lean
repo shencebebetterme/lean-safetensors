@@ -1,0 +1,47 @@
+import SafeTensors
+
+open SafeTensors
+
+private def scalar : Tensor := ⟨"bias", .F32, [], 0, 4⟩
+private def empty : Tensor := ⟨"empty", .F64, [5, 0], 4, 4⟩
+private def packed : Tensor := ⟨"packed", .F6_E3M2, [2, 2], 4, 7⟩
+
+example : validate [] 0 = none := by decide +kernel
+example : validate [packed, scalar, empty] 7 = none := by
+  simp [validate, byOffset, List.mergeSort, before, packed, scalar, empty]
+  decide +kernel
+example : validate [scalar, empty, packed] 6 = some (.truncated 7 6) := by
+  simp [validate, byOffset, List.mergeSort, before, packed, scalar, empty]
+  decide +kernel
+example : validate [scalar, packed, empty] 8 = some (.trailing 7 8) := by
+  simp [validate, byOffset, List.mergeSort, before, packed, scalar, empty]
+  decide +kernel
+example : validate [scalar, { empty with lo := 3, hi := 3 }] 4 =
+    some (.overlap "empty" 4 3) := by
+  rw [validate, byOffset, List.mergeSort_pair]
+  decide +kernel
+example : validate [scalar, { empty with lo := 5, hi := 5 }] 5 =
+    some (.gap "empty" 4 5) := by
+  rw [validate, byOffset, List.mergeSort_pair]
+  decide +kernel
+example : validate [scalar, { packed with hi := 3 }] 7 =
+    some (.reversed "packed" 4 3) := by
+  rw [validate, byOffset, List.mergeSort_pair]
+  decide +kernel
+example : validate [{ scalar with hi := 2 }] 2 =
+    some (.wrongSize "bias" 4 2) := by decide +kernel
+example : validate [{ scalar with dtype := .F4 }] 1 =
+    some (.unaligned "bias" 4) := by decide +kernel
+example : validate [{ scalar with shape := [2^63, 2, 0], hi := 0 }] 0 =
+    some (.shapeOverflow "bias") := by decide +kernel
+example : validate [{ scalar with shape := [0, 2^63, 2], hi := 0 }] 0 = none := by decide +kernel
+example : validate [{ scalar with shape := [2^60] }] 4 =
+    some (.bitOverflow "bias") := by decide +kernel
+example : packed.httpRange? 120 = some (132, 134) := by decide +kernel
+example : empty.httpRange? 120 = none := by decide +kernel
+example : rowMajor [1, 0] packed.shape = 2 := by decide +kernel
+example : readLength [0, 1, 0, 0, 0, 0, 0, 0] = some 256 := by decide +kernel
+example : readLength [0, 1] = none := by decide +kernel
+example : encodeLE 8 (2^64 - 1) = List.replicate 8 255 := by decide +kernel
+example : splitFrame [2, 0, 0, 0, 0, 0, 0, 0, 123, 125, 42] =
+    some ([123, 125], [42]) := by decide +kernel
