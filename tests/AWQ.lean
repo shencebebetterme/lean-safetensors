@@ -87,3 +87,17 @@ example : pairProbe.check = true ∧ inconsistent.check = false ∧
 -- the first coordinate of one group with eight distinct centered codes.
 example : dense_errors (groups := 1) (packs := 1) (fun _ _ => sample)
     (fun _ => basis 0) (fun _ _ => 42) = 6 := by decide +kernel
+
+private def logits : Greedy.Row 3 where
+  runtime i := if i.val = 0 then 0x40000000 else if i.val = 1 then 0x3f800000 else 0xbf800000
+  reference i := if i.val = 0 then 0x3ff00000 else if i.val = 1 then 0x3f800000 else 0xbf800000
+  chosen := 0
+  runner := 1
+
+example : logits.result.ok = true ∧ logits.result.error = 2^146 ∧
+    (logits.record logits.result.error).stable = true := by decide +kernel
+
+example : Greedy.Winner logits.y 0 := (logits.winners (by decide +kernel)).2
+
+example : ({logits with runner := 2}).result.ok = false ∧
+    ({logits with chosen := 1, runner := 0}).result.ok = false := by decide +kernel

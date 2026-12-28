@@ -1,4 +1,5 @@
 import SafeTensors.AWQMatrix
+import SafeTensors.AWQGeneration
 import Lean.Data.Json
 
 /-! A bounded local recheck of AWQ observations. All offsets are into a
@@ -9,7 +10,8 @@ open Lean SafeTensors SafeTensors.AWQ
 private def usage :=
   "Usage: awq-check [--] observations.safetensors\n" ++
   "       awq-check --matrix [--] conversion.safetensors\n" ++
-  "Check one observed AWQ group or all packed buffers of a complete matrix."
+  "       awq-check --trace [--] generation.safetensors\n" ++
+  "Check one AWQ group, a complete matrix or two full greedy score traces."
 
 private def maxFile := 5_000_000
 private def maxHeader := 64_000
@@ -117,30 +119,69 @@ private def matrix (file : ByteArray) : Except String Json := do
   return Json.mkObj [("ok", toJson true), ("shape", toJson [k,n]),
     ("groups", toJson groups), ("checked_coefficients", toJson (k*n))]
 
-private def inspect (path : System.FilePath) (full : Bool) : IO (Except String Json) := do
+private def recordJson (r : Greedy.Record) : Json :=
+  Json.mkObj [("token", toJson r.token), ("runner", toJson r.second),
+    ("runtime_bits", toJson r.winnerBits), ("runner_bits", toJson r.secondBits),
+    ("reference_bits", toJson r.referenceBits), ("margin_units", toJson r.margin),
+    ("max_error_units", toJson r.error), ("stable", toJson r.stable)]
+
+private def traceFile (file : ByteArray) : Except String Json := do
+  let r ← header file
+  if r.tensors.length != 4 then throw "expected four generation tensors"
+  let [steps, vocab] := (← find r "runtime").shape | throw "expected rank-two scores"
+  if steps == 0 || steps > 48 || vocab < 2 || vocab > 152064 then
+    throw "expected 1..48 steps and a vocabulary of 2..152064 tokens"
+  let t : Greedy.Trace steps vocab := {
+    runtime := ← loadField r file "runtime" .F32 [steps,vocab]
+    reference := ← loadField r file "reference" .F32 [steps,vocab]
+    tokens := ← loadField r file "tokens" .U32 [steps,1]
+    runners := ← loadField r file "runners" .U32 [steps,1] }
+  let some records := t.check | do
+    for i in List.finRange steps do
+      if (t.checkRow i).isNone then
+        throw s!"step {i.val}: invalid scores, winner, runner-up or stop position"
+    throw "trace rejected"
+  let some last := records.getLast? | throw "missing generation steps"
+  return Json.mkObj [("ok", toJson true), ("shape", toJson [steps,vocab]),
+    ("checked_pairs", toJson (steps * vocab)), ("complete", toJson (Greedy.stop last.token)),
+    ("stable_steps", toJson (records.countP Greedy.Record.stable)),
+    ("records", toJson (records.map recordJson))]
+
+private inductive Mode where
+  | group
+  | matrix
+  | trace
+
+private def inspect (path : System.FilePath) (mode : Mode) : IO (Except String Json) := do
   let stat ← path.metadata
   if stat.type != .file then return .error "expected a regular file"
   let n := stat.byteSize.toNat
-  let limit := if full then maxMatrix else maxFile
+  let limit := match mode with
+    | .group => maxFile
+    | .matrix => maxMatrix
+    | .trace => 64_000_000
   if n > limit then return .error s!"file exceeds {limit} bytes"
   IO.FS.withFile path .read fun f => do
     let data ← readBytes f (n + 1)
     if data.size != n then return .error "observation size changed while reading"
-    if full then return matrix data
-    return (decode data).bind fun ⟨_,g⟩ => summarize g
+    match mode with
+    | .group => return (decode data).bind fun ⟨_,g⟩ => summarize g
+    | .matrix => return matrix data
+    | .trace => return traceFile data
 
 def main (args : List String) : IO UInt32 := do
   if args == ["--help"] || args == ["-h"] then
     IO.println usage
     return 0
-  let (full, args) := match args with
-    | "--matrix" :: args => (true, args)
-    | args => (false, args)
+  let (mode, args) := match args with
+    | "--matrix" :: args => (Mode.matrix, args)
+    | "--trace" :: args => (Mode.trace, args)
+    | args => (Mode.group, args)
   let some path := (match args with
     | ["--", path] => some path
     | [path] => if path.startsWith "-" then none else some path
     | _ => none) | IO.eprintln usage; return 2
-  let result ← try inspect path full catch e => pure (.error e.toString)
+  let result ← try inspect path mode catch e => pure (.error e.toString)
   match result with
   | .ok report => IO.println report.compress; return 0
   | .error message =>

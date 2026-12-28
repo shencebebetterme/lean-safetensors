@@ -80,6 +80,16 @@ open Lean SafeTensors
 #print axioms AWQ.Activation.Probe.shared_zeros
 #print axioms AWQ.Activation.Probe.preserved
 
+#print axioms AWQ.Greedy.Winner.unique
+#print axioms AWQ.Greedy.Row.maximum
+#print axioms AWQ.Greedy.Row.valid
+#print axioms AWQ.Greedy.Row.winners
+#print axioms AWQ.Greedy.Row.robust
+#print axioms AWQ.Greedy.Trace.length
+#print axioms AWQ.Greedy.Trace.accepted
+#print axioms AWQ.Greedy.Trace.generation
+#print axioms AWQ.Greedy.Trace.path_unique
+
 -- Audit all theorems in every imported project module, including private
 -- lemmas. Fail on a project axiom or a transitive dependency outside Lean's
 -- standard logical axioms, even when the build itself would only warn.
