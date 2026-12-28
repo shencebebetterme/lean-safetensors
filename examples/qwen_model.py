@@ -13,7 +13,7 @@ import qwen_checkpoint as checkpoint
 import qwen_data as data
 import qwen_decode as decode
 import qwen_ort as runtime
-from qwen_trace import FAULTS, STOP, render
+from qwen_trace import BIT_CONTROLS, FAULTS, STOP, render
 
 COLUMNS = dict(zip(data.PROJECTIONS, ("q_linear", "k_linear", "v_linear", "o", "gate", "up", "down"),
                    strict=True))
@@ -75,38 +75,81 @@ def verify_matrix(model, block, name):
                           "f16_bits": int(scales.view("<u2")[g, j])} for g, j in small[:16]]}
 
 
-def verify_control(raw, block, name, fields):
+def wrong_digit(raw, tensors, projection, source, row, col):
+    """Read exactly one source digit using sequential physical order. Keep its neighbor intact."""
+    if source not in {"qweight", "qzeros"}:
+        raise ValueError("expected a packed AWQ source word")
+    table = tensors[projection + "." + source]
+    if not 0 <= row < table.shape[0] or not 0 <= col < 8 * table.shape[1]:
+        raise ValueError("source digit outside the tensor")
+    q = int(table[row, col // 8])
+    lane = col % 8
+    logical = (q >> (4 * (lane // 2 + 4 * (lane % 2)))) & 15
+    sequential = (q >> (4 * lane)) & 15
+    shift = 4 * (row % 2)
+    index = col * (table.shape[0] // 2) + row // 2
+    field = projection + (".B" if source == "qweight" else ".zeros")
+    model = onnx.load_from_string(raw)
+    target, = (v for v in model.graph.initializer if v.name == field)
+    packed = bytearray(target.raw_data)
+    if ((packed[index] >> shift) & 15) != logical:
+        raise ValueError("the unmodified model has the wrong source digit")
+    mask = (logical ^ sequential) << shift
+    if mask.bit_count() != 1:
+        raise ValueError("the selected nibble order does not give a single-bit change")
+    packed[index] ^= mask
+    target.raw_data = bytes(packed)
+    onnx.checker.check_model(model)
+    changed = model.SerializeToString()
+    if len(raw) != len(changed):
+        raise ValueError("the serialized model size changed")
+    # Check the entire protobuf, including graph attributes and all unused inputs.
+    different = np.frombuffer(raw, np.uint8) != np.frombuffer(changed, np.uint8)
+    if np.count_nonzero(different) != 1:
+        raise ValueError("expected exactly one changed byte in the entire graph")
+    at = int(np.argmax(different))
+    if raw[at] ^ changed[at] != mask:
+        raise ValueError("unexpected bit mask in the serialized graph")
+    return changed, {"file_byte": at, "bit": mask.bit_length()-1, "graph_bytes": len(raw),
+                     "initializer_byte": index, "correct": raw[at], "sequential": changed[at]}
+
+
+def verify_control(raw, block, name, fields, *, layer=0, source="qweight"):
     """Show that the ordinary validator catches the negative control, and locate a differing digit."""
     model = onnx.load_from_string(raw)
     try:
         verify_matrix(model, block, name)
     except runtime.ConversionRejected as exc:
-        if "B mismatch" not in exc.native["message"]:
+        diagnostic = "B mismatch" if source == "qweight" else "scale or zero-point mismatch"
+        if diagnostic not in exc.native["message"]:
             raise
         native = exc.native
     else:
         raise ValueError(f"matrix check unexpectedly accepted the {name} control")
-    source = {key: fields[data.PREFIX + name + "." + key] for key in ("qweight", "qzeros", "scales")}
+    origin = {key: fields[f"model.layers.{layer}." + name + "." + key] for key in ("qweight", "qzeros", "scales")}
     spans = {key: {"file": item["shard"], "file_offsets": item["file_offsets"]}
-             for key, item in source.items()}
+             for key, item in origin.items()}
     first = awq_matrix.first_difference(block, name, runtime.buffers(model, name), spans)
-    if not first:
+    if not first or first["source"] != source:
         raise ValueError("unable to locate a control mismatch")
-    return {"changed_layer": 0, "projection": name, "sha256": cap.digest(raw),
+    return {"changed_layer": layer, "projection": name, "sha256": cap.digest(raw),
             "native": native, "first_difference": first}
 
 
 def build(weights, modes, threads):
-    """One session per layer. Only the changed first layer is duplicated per control."""
+    """One session per layer. Duplicate just the changed layer for each control."""
     originals, controls, entries, faults = [], {}, [], {}
     if modes[0] != "correct" or len(modes) != len(set(modes)):
         raise ValueError("expected one reference and distinct controls")
     cfg = weights.cfg
-    decode.ort.set_global_thread_pool_sizes(intra_op_num_threads=threads, inter_op_num_threads=1)
+    late = [m for m in modes if m in BIT_CONTROLS]
+    if late and cfg["num_hidden_layers"] != 28:
+        raise ValueError("the one-bit controls require the pinned 28-layer model")
+    decode.configure(threads)
     with ThreadPoolExecutor(max_workers=min(4, threads)) as pool:
         for i in range(cfg["num_hidden_layers"]):
             block = weights.layer(i)
-            raw = runtime.graph(block, cfg, None)
+            raw = runtime.graph(block, cfg, None, expose=bool(late) and i == 27)
             model = onnx.load_from_string(raw)
             futures = {name: pool.submit(verify_matrix, model, block, name) for name in data.PROJECTIONS}
             checks = {name: job.result() for name, job in futures.items()}
@@ -115,9 +158,20 @@ def build(weights, modes, threads):
             originals.append(decode.session(raw))
             if i == 0:
                 for label in modes[1:]:
+                    if label in late:
+                        continue
                     name = FAULTS[label]
                     wrong = runtime.wrong_projection(raw, block, name)
                     faults[label] = verify_control(wrong, block, name, weights.fields)
+                    controls[label] = decode.session(wrong)
+                    del wrong
+            if i == 27:
+                for label in late:
+                    name = FAULTS[label]
+                    field, row, col = BIT_CONTROLS[label]
+                    wrong, bit = wrong_digit(raw, block, name, field, row, col)
+                    error = verify_control(wrong, block, name, weights.fields, layer=i, source=field)
+                    faults[label] = dict(error, bit=bit)
                     controls[label] = decode.session(wrong)
                     del wrong
             print(f"Layer {i + 1}/{cfg['num_hidden_layers']} verified, 7 projections", file=sys.stderr,
@@ -130,14 +184,17 @@ def build(weights, modes, threads):
                                         for p in row["projections"].values()),
             "scales": sum(p["scales"] for row in entries for p in row["projections"].values()),
             "subnormals": sum(p["subnormals"] for row in entries for p in row["projections"].values())}
-    return Engine(cfg, [originals[0], *controls.values()], originals[1:], decode.session(head),
-                  weights.array(data.EMBED), weights.array("lm_head.weight")), plan
+    first = [originals[0] if m == "correct" or m in late else controls[m] for m in modes]
+    last = [controls[m] if m in late else originals[-1] for m in modes] if late else []
+    return Engine(cfg, first, originals[1:-1] if late else originals[1:], decode.session(head),
+                  weights.array(data.EMBED), weights.array("lm_head.weight"), last), plan
 
 
 class Engine:
-    def __init__(self, cfg, first, shared, head, lookup, classifier):
+    def __init__(self, cfg, first, shared, head, lookup, classifier, last):
         self.cfg = cfg
-        self.first, self.shared = first, shared
+        self.first, self.shared, self.last = first, shared, last
+        self.probe = []
         self.head = head
         self.lookup = lookup
         self.classifier = classifier.astype(np.float32, copy=False)
@@ -147,6 +204,8 @@ class Engine:
         batch = len(self.first)
         first_cache = [decode.Cache(self.cfg, 1) for _ in self.first]
         common_cache = [decode.Cache(self.cfg, batch) for _ in self.shared]
+        last_cache = [decode.Cache(self.cfg, 1) for _ in self.last]
+        self.probe = [{} for _ in self.last]
         tokens = np.tile(np.array(prompt, np.int64), (batch, 1))
         stopped = np.zeros(batch, dtype=np.bool_)
         past = 0
@@ -158,6 +217,10 @@ class Engine:
             x = np.concatenate(outputs, axis=0)
             for runner, cache in zip(self.shared, common_cache, strict=True):
                 x = cache.step(runner, x, factors)
+            if self.last:
+                outputs = [cache.step(runner, x[i:i+1], factors, self.probe[i] if past == 0 else None)
+                           for i, (runner, cache) in enumerate(zip(self.last, last_cache, strict=True))]
+                x = np.concatenate(outputs, axis=0)
             logits, = self.head.run(["logits"],
                                     {"last": np.ascontiguousarray(x[:, -1]), "classifier": self.classifier})
             if (logits.shape != (batch, self.cfg["vocab_size"]) or logits.dtype != np.float32

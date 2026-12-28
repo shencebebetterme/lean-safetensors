@@ -1,8 +1,22 @@
 # lean-safetensors
 
-[中文说明](README.zh-CN.md) · [Qwen decoder experiment](docs/layer.md) · [AWQ conversion](docs/awq.md) · [Header checks](#check-a-checkpoint-before-loading-its-weights) · [Verification](docs/validation.md) · [CLI](docs/cli.md)
+[中文说明](README.zh-CN.md) · [Full generation](docs/generation.md) · [First layer](docs/layer.md) · [AWQ conversion](docs/awq.md) · [Header checks](#check-a-checkpoint-before-loading-its-weights) · [Verification](docs/validation.md) · [CLI](docs/cli.md)
 
-**Check the bytes an inference engine will actually use.** `safetensors-check` verifies file layout and plans minimal reads from a checkpoint. `awq-check` compares selected 4-bit AWQ values with the packed buffers of an ONNX Runtime export. Both native executables use Lean 4 and the standard library.
+**Check the bytes an inference engine will actually use.** `safetensors-check` verifies file layout and plans minimal reads from a checkpoint. `awq-check` compares 4-bit AWQ weights with packed ONNX Runtime buffers and checks which tokens win in recorded score traces. Both native executables use Lean 4 and the standard library.
+
+## A conversion error changed a train time
+
+We exported all **28 layers** of [Qwen2.5-7B-Instruct-AWQ](docs/generation.md) and ran greedy decoding on CPU. A control skipped the required channel permutation in the first query projection. Three smoke tests gave identical answers, including “The capital of France is Paris.” A translation request exposed the error.
+
+![A French translation of the train departure time 7:30 became an English sentence with time 7:31.](docs/qwen-generation.svg)
+
+The native Lean checker matched **6,525,288,448 coefficients** across all 196 ONNX Runtime `MatMulNBits` projections. It rejected the altered conversion before inference. In a [separate control](docs/generation.md#can-a-single-bit-matter), a single changed bit in the last layer affected one coefficient and changed the first generated word.
+
+![One bit in a packed weight changed the first word from A to Sure, while both answers still named Emma.](docs/qwen-bits.svg)
+
+ONNX Runtime and an independent Transformers implementation agreed on all **413 choices** across 29 runs. Twenty-one reached an end token and eight stopped at the length cap. Lean and Nanoda checked the winners against all **125,604,864 recorded scores**. The proof takes the recorded values as inputs. Model execution, graph construction and recording remain outside the kernel. These deliberately selected controls test exporter correctness and provide no estimate of ordinary model quality.
+
+[Reproduce the full run](docs/generation.md#reproduce-on-cpu) with a pinned 5.58 GB checkpoint, [inspect the measured outputs](docs/qwen-generation.json) or [check your own score traces](docs/cli.md#check-two-greedy-score-traces) locally. The smaller experiments below use a fraction of the model.
 
 ## A valid graph can still get the query wrong
 
@@ -115,6 +129,8 @@ The checker sorts by both offsets and scans once. The specification quantifies o
 | Does a complete AWQ conversion preserve exact dot products? | [`Matrix.projection` and `Matrix.zero_pair`](SafeTensors/AWQMatrix.lean) |
 | Which mistakes can tests of selected columns miss? | [`universal_columns`, `harmless_iff` and `errors_bound`](SafeTensors/AWQOrder.lean) |
 | How close are two CPU results to their exact query projections? | [Recorded input bits and exact sums](SafeTensors/AWQActivation.lean) and the [concrete certificate](docs/layer.md#which-results-have-proofs) |
+| Can a single misread digit reverse two candidates? | [Exact projection and readout deltas](SafeTensors/AWQBitChange.lean) |
+| Which token choices survive a bounded score perturbation? | [`Trace.robustPath`](SafeTensors/AWQGeneration.lean) and [packed score certificates](SafeTensors/AWQPacked.lean) |
 | Can I reconstruct framed bytes and packed tensor slices? | [Framing round trips](SafeTensors/Frame.lean) and [payload round trips](SafeTensors/Payload.lean) |
 
 **Scope.** The layout proof begins with decoded descriptors. JSON decoding, I/O, native compilation and correspondence with upstream Rust are tested assumptions. The checker accepts all 22 dtype tags of the [0.8.0 reference reader](https://github.com/safetensors/safetensors/blob/v0.8.0/safetensors/src/tensor.rs) and enforces a [strict JSON profile](docs/validation.md). This header-only path cannot detect changed tensor values, prove authenticity or validate a model's expected architecture.

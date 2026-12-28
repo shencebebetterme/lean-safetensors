@@ -1,8 +1,22 @@
 # lean-safetensors
 
-[English](README.md) · [Qwen 完整首层实验](docs/layer.zh-CN.md) · [AWQ 转换验证](docs/awq.zh-CN.md) · [头部检查](#读取权重前核对文件布局) · [验证范围](docs/validation.md) · [命令行接口](docs/cli.md)
+[English](README.md) · [完整生成](docs/generation.zh-CN.md) · [首层实验](docs/layer.zh-CN.md) · [AWQ 转换验证](docs/awq.zh-CN.md) · [头部检查](#读取权重前核对文件布局) · [验证范围](docs/validation.md) · [命令行接口](docs/cli.md)
 
-**从模型文件的字节偏移，一直核对到推理引擎使用的量化参数。** `safetensors-check` 检查文件布局并计算最小读取区间。`awq-check` 对照源文件中的 4 位 AWQ 权重与 ONNX Runtime 导出的打包参数。两个原生检查器都用 Lean 4 和标准库实现。
+**从模型文件的字节偏移，一直核对到推理引擎使用的量化参数。** `safetensors-check` 检查文件布局并计算最小读取区间。`awq-check` 对照源文件中的 4 位 AWQ 权重与 ONNX Runtime 导出的打包参数，还会核对得分轨迹中的词元选择。两个原生检查器都用 Lean 4 和标准库实现。
+
+## 转换时少做一次置换，列车出发时间变了
+
+用 [Qwen2.5-7B-Instruct-AWQ 的完整 28 层模型](docs/generation.zh-CN.md)在 CPU 上做贪心生成。对照组仅在第 0 层查询投影漏掉通道置换。两组模型在三条冒烟测试上的回答逐字相同，其中包括法国首都问题。第四条要求把列车时刻翻译成法语，错误图仍用英语回答，还把 **7:30 写成了 7:31**。
+
+![同一句翻译请求，正确转换回答法语 Le train part à 7h30.，错误转换回答英语 The train leaves at 7:31.。](docs/qwen-generation.svg)
+
+Lean 原生检查器逐项核对 ONNX Runtime 全部 196 个 `MatMulNBits` 投影中的 **6,525,288,448 个系数**，并在推理前拒绝错误转换。[另一组实验](docs/generation.zh-CN.md)只改变最后一层打包权重的一个比特，影响一个系数，回答的第一个词也随之改变。
+
+![同样给出 Emma 这个名字，改变一个权重比特后，回答的首词从 A 变成了 Sure。](docs/qwen-bits.svg)
+
+ONNX Runtime 与独立的 Transformers 参考实现对照 29 条生成轨迹，共 **413 次选择**，每一步的严格第一名都相同。21 条到达结束符，8 条达到长度上限。Lean 和 Nanoda 以记录的 **125,604,864 个得分**为输入，复核每一步的胜出词元。构图、执行和记录仍需外部确认。故障均为人为注入，样例经过筛选，仅用于验证导出流程，无法估计日常问答质量。
+
+[完整复现](docs/generation.zh-CN.md#在-cpu-上复现)需下载固定版本的 5.58 GB 权重。也可以直接阅读[生成记录](docs/qwen-generation.json)，或[本地检查自己的得分轨迹](docs/cli.md#check-two-greedy-score-traces)。下面的两个实验只需读取部分模型。
 
 ## 两个图都能运行，查询分量却翻转了符号
 

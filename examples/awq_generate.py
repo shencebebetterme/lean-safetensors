@@ -62,6 +62,11 @@ def run(folder, output, prompts, modes, limit, threads):
     manifest.write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
     for i, req in enumerate(requests):
         req["modes"] = generate(engine, weights.tokenizer, modes, req["input_ids"], i, limit, output)
+        if engine.probe:
+            path = output / f"prefill-{i}.safetensors"
+            save_file({mode + "." + key: a for mode, fields in zip(modes, engine.probe, strict=True)
+                       for key, a in fields.items()}, path)
+            req["probe_sha256"] = trace.sha256(path)
         for mode, case in req["modes"].items():
             why = "EOS" if case["complete"] else "LIMIT"
             print(f"Request {i}, {mode}, {why}: {case['text']!r}", flush=True)
@@ -85,18 +90,28 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--local", type=Path, required=True, help="pinned folder from qwen_checkpoint.py")
     parser.add_argument("--output", type=Path, required=True, help="new directory for logits and reports")
-    parser.add_argument("--prompt", action="append", help="one user message, repeat up to four times")
+    messages = parser.add_mutually_exclusive_group()
+    messages.add_argument("--prompt", action="append", help="one user message, repeat up to four times")
+    messages.add_argument("--demo", action="store_true", help="four example requests and four packing controls")
+    messages.add_argument("--bit-demo", action="store_true", help="two one-bit controls and three prompts")
     controls = parser.add_mutually_exclusive_group()
     controls.add_argument("--no-control", action="store_true", help="only run the validated conversion")
     controls.add_argument("--control", action="append", choices=list(trace.FAULTS),
-                          help="introduce one layer-0 packing fault per control, default q_order and o_order")
+                          help="inject one local packing error per control, default q_order and o_order")
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--max-new-tokens", type=int, default=32)
     args = parser.parse_args()
-    modes = ["correct"] if args.no_control else ["correct", *(args.control or ["q_order", "o_order"])]
+    if (args.demo or args.bit_demo) and (args.no_control or args.control):
+        parser.error("the selected demo already specifies the controls")
+    if args.bit_demo:
+        modes, prompts = list(trace.BIT_MODES), list(trace.BIT_PROMPTS)
+    elif args.demo:
+        modes, prompts = list(trace.EXAMPLE_MODES), list(trace.EXAMPLE_PROMPTS)
+    else:
+        modes = ["correct"] if args.no_control else ["correct", *(args.control or ["q_order", "o_order"])]
+        prompts = args.prompt or [trace.DEFAULT_PROMPT]
     try:
-        run(args.local, args.output, args.prompt or [trace.DEFAULT_PROMPT], modes,
-            args.max_new_tokens, args.threads)
+        run(args.local, args.output, prompts, modes, args.max_new_tokens, args.threads)
     except (OSError, ValueError, RuntimeError, KeyError, subprocess.TimeoutExpired) as exc:
         raise SystemExit(f"Generation failed: {exc}") from None
 

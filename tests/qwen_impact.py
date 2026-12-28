@@ -1,0 +1,48 @@
+"""Synthetic last-token evidence. No checkpoint files or network required."""
+from pathlib import Path
+import sys
+import unittest
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples"))
+import qwen_impact as impact
+import qwen_trace as trace
+
+
+class LastLayer(unittest.TestCase):
+    def test_only_one_changed_output(self):
+        for mode, (_, _, column) in trace.BIT_CONTROLS.items():
+            capture = {}
+            for key in ("activated", "down", "attn_residual", "hidden"):
+                n = 18944 if key == "activated" else 3584
+                capture["correct." + key] = np.zeros(n, np.float32)
+                control = np.zeros(n, np.float32)
+                if key in ("down", "hidden"):
+                    control[column] = 1
+                capture[mode + "." + key] = control
+            impact.diagnose(0, mode, capture)
+            for key in ("activated", "down", "attn_residual", "hidden"):
+                field = capture[mode + "." + key]
+                field[0] = -0.0
+                with self.subTest(mode=mode, key=key), self.assertRaisesRegex(ValueError, "unexpected"):
+                    impact.diagnose(0, mode, capture)
+                field[0] = 0
+
+    def test_signed_readout(self):
+        x = np.zeros(3584, np.float32)
+        y = x.copy()
+        x[7], y[7] = 1, -2
+        norm = np.ones(3584, np.float16)
+        head = np.full(3584, np.nextafter(np.float16(0), np.float16(1)), np.float16)
+        _, old, new, slope = impact.readout(x, y, 7, norm, head, -head)
+        self.assertEqual((old, new, slope), (1 << 174, -(1 << 175), 1 << 25))
+        with self.assertRaisesRegex(ValueError, "reverse"):
+            impact.readout(x, x, 7, norm, head, -head)
+        norm[-1] = np.inf
+        with self.assertRaisesRegex(ValueError, "finite"):
+            impact.readout(x, y, 7, norm, head, -head)
+
+
+if __name__ == "__main__":
+    unittest.main()

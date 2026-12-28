@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 686" width="1200" height="686" role="img" aria-labelledby="title desc">
+<title id="title">One bit changed the first word</title><desc id="desc">The final down projection differs at one weight. Write one example of a common English first name. Original answer: A common English first name is "Emma." Control answer: Sure! A common English first name is "Emma."</desc>
+<g font-family="DejaVu Sans,sans-serif">
+<rect x="0" y="0" width="1200" height="686" rx="20" fill="#f6f8fa"/>
+<text x="48" y="50" fill="#506176" font-size="17" font-weight="700" text-anchor="start">QWEN2.5-7B-INSTRUCT-AWQ   /   ONNX RUNTIME CPU</text>
+<text x="1152" y="50" fill="#506176" font-size="17" font-weight="400" text-anchor="end">28 layers   ·   196 projections</text>
+<text x="48" y="113" fill="#132335" font-size="40" font-weight="700" text-anchor="start">One bit changed the first word</text>
+<text x="48" y="158" fill="#132335" font-size="22" font-weight="400" text-anchor="start">Write one example of a common English first name.</text>
+<rect x="48" y="196" width="408" height="252" rx="14" fill="#ffffff"/>
+<text x="72" y="241" fill="#132335" font-size="22" font-weight="700" text-anchor="start">Packed byte</text>
+<rect x="475" y="196" width="312" height="252" rx="14" fill="#ffffff"/>
+<text x="499" y="241" fill="#132335" font-size="22" font-weight="700" text-anchor="start">Hidden value</text>
+<rect x="808" y="196" width="344" height="252" rx="14" fill="#ffffff"/>
+<text x="832" y="241" fill="#132335" font-size="22" font-weight="700" text-anchor="start">Score difference</text>
+<text x="72" y="277" fill="#506176" font-size="17" font-weight="400" text-anchor="start">B[24,344,679]  ·  layer 27</text>
+<text x="499" y="277" fill="#506176" font-size="17" font-weight="400" text-anchor="start">Channel 2,570</text>
+<text x="832" y="277" fill="#506176" font-size="15" font-weight="400" text-anchor="start">“A” minus “Sure” before RMS division</text>
+<text x="72" y="335" fill="#00705c" font-size="20" font-weight="700" text-anchor="start" font-family="DejaVu Sans Mono,monospace">0xEE</text>
+<rect x="149" y="306" width="30" height="40" rx="5" fill="#00705c"/>
+<text x="164" y="335" fill="#ffffff" font-size="21" font-weight="700" text-anchor="middle" font-family="DejaVu Sans Mono,monospace">1</text>
+<rect x="184" y="306" width="30" height="40" rx="5" fill="#e6ebef"/>
+<text x="199" y="335" fill="#132335" font-size="21" font-weight="700" text-anchor="middle" font-family="DejaVu Sans Mono,monospace">1</text>
+<rect x="219" y="306" width="30" height="40" rx="5" fill="#e6ebef"/>
+<text x="234" y="335" fill="#132335" font-size="21" font-weight="700" text-anchor="middle" font-family="DejaVu Sans Mono,monospace">1</text>
+<rect x="254" y="306" width="30" height="40" rx="5" fill="#e6ebef"/>
+<text x="269" y="335" fill="#132335" font-size="21" font-weight="700" text-anchor="middle" font-family="DejaVu Sans Mono,monospace">0</text>
+<rect x="289" y="306" width="30" height="40" rx="5" fill="#e6ebef"/>
+<text x="304" y="335" fill="#132335" font-size="21" font-weight="700" text-anchor="middle" font-family="DejaVu Sans Mono,monospace">1</text>
+<rect x="324" y="306" width="30" height="40" rx="5" fill="#e6ebef"/>
+<text x="339" y="335" fill="#132335" font-size="21" font-weight="700" text-anchor="middle" font-family="DejaVu Sans Mono,monospace">1</text>
+<rect x="359" y="306" width="30" height="40" rx="5" fill="#e6ebef"/>
+<text x="374" y="335" fill="#132335" font-size="21" font-weight="700" text-anchor="middle" font-family="DejaVu Sans Mono,monospace">1</text>
+<rect x="394" y="306" width="30" height="40" rx="5" fill="#e6ebef"/>
+<text x="409" y="335" fill="#132335" font-size="21" font-weight="700" text-anchor="middle" font-family="DejaVu Sans Mono,monospace">0</text>
+<text x="499" y="335" fill="#00705c" font-size="31" font-weight="700" text-anchor="start" font-family="DejaVu Sans Mono,monospace">-31.7337</text>
+<text x="832" y="335" fill="#00705c" font-size="31" font-weight="700" text-anchor="start" font-family="DejaVu Sans Mono,monospace">+0.79133</text>
+<text x="72" y="407" fill="#a24111" font-size="20" font-weight="700" text-anchor="start" font-family="DejaVu Sans Mono,monospace">0x6E</text>
+<rect x="149" y="378" width="30" height="40" rx="5" fill="#a24111"/>
+<text x="164" y="407" fill="#ffffff" font-size="21" font-weight="700" text-anchor="middle" font-family="DejaVu Sans Mono,monospace">0</text>
+<rect x="184" y="378" width="30" height="40" rx="5" fill="#e6ebef"/>
+<text x="199" y="407" fill="#132335" font-size="21" font-weight="700" text-anchor="middle" font-family="DejaVu Sans Mono,monospace">1</text>
+<rect x="219" y="378" width="30" height="40" rx="5" fill="#e6ebef"/>
+<text x="234" y="407" fill="#132335" font-size="21" font-weight="700" text-anchor="middle" font-family="DejaVu Sans Mono,monospace">1</text>
+<rect x="254" y="378" width="30" height="40" rx="5" fill="#e6ebef"/>
+<text x="269" y="407" fill="#132335" font-size="21" font-weight="700" text-anchor="middle" font-family="DejaVu Sans Mono,monospace">0</text>
+<rect x="289" y="378" width="30" height="40" rx="5" fill="#e6ebef"/>
+<text x="304" y="407" fill="#132335" font-size="21" font-weight="700" text-anchor="middle" font-family="DejaVu Sans Mono,monospace">1</text>
+<rect x="324" y="378" width="30" height="40" rx="5" fill="#e6ebef"/>
+<text x="339" y="407" fill="#132335" font-size="21" font-weight="700" text-anchor="middle" font-family="DejaVu Sans Mono,monospace">1</text>
+<rect x="359" y="378" width="30" height="40" rx="5" fill="#e6ebef"/>
+<text x="374" y="407" fill="#132335" font-size="21" font-weight="700" text-anchor="middle" font-family="DejaVu Sans Mono,monospace">1</text>
+<rect x="394" y="378" width="30" height="40" rx="5" fill="#e6ebef"/>
+<text x="409" y="407" fill="#132335" font-size="21" font-weight="700" text-anchor="middle" font-family="DejaVu Sans Mono,monospace">0</text>
+<text x="499" y="407" fill="#a24111" font-size="31" font-weight="700" text-anchor="start" font-family="DejaVu Sans Mono,monospace">+53.6636</text>
+<text x="832" y="407" fill="#a24111" font-size="31" font-weight="700" text-anchor="start" font-family="DejaVu Sans Mono,monospace">-1.89778</text>
+<text x="48" y="508" fill="#00705c" font-size="20" font-weight="700" text-anchor="start">Original</text>
+<text x="278" y="508" fill="#132335" font-size="23" font-weight="400" text-anchor="start">A common English first name is "Emma."</text>
+<text x="48" y="560" fill="#a24111" font-size="20" font-weight="700" text-anchor="start">One-bit control</text>
+<text x="278" y="560" fill="#132335" font-size="23" font-weight="400" text-anchor="start">Sure! A common English first name is "Emma."</text>
+<rect x="48" y="595" width="1104" height="1" rx="0" fill="#d5dee5"/>
+<text x="48" y="644" fill="#506176" font-size="20" font-weight="400" text-anchor="start">Both outputs remain plausible. The byte-level check catches the changed coefficient.</text>
+</g>
+</svg>

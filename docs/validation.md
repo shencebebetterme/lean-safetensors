@@ -102,3 +102,15 @@ The [single-group](awq.md) and [decoder-layer](layer.md) experiments are separat
 - [Lean examples](../tests/AWQ.lean) check signed I32 boundaries, exact widening, signed zero, subnormals, infinities, NaNs, permutation cycles and inconsistencies between two records of one shared zero-point byte.
 
 The [checked-in layer report](qwen-layer.json) contains scalar measurements and digests from the pinned public release. Running the [full reproduction commands](layer.md#reproduce-the-cpu-run) separately obtains the actual bytes and regenerates the proofs. The accompanying [Transformers report](qwen-transformers.json) was obtained in the separate CPU environment described there.
+
+## Full decoding, rankings and localized faults
+
+The [full Qwen study](generation.md) adds two measured suites with [layer-0 conversion errors](qwen-generation.json) and [one-bit changes in layer 27](qwen-bits.json). The public reports describe selected examples. They omit the score arrays, model weights and generated proof literals. [Follow the reproduction steps](generation.md#reproduce-on-cpu) to rerun both the real model and the concrete proof checks. The native matrix scans are compiled checks. The formal trajectory result uses a premise connecting supplied scores to the corresponding decoder at each recorded prefix.
+
+The regular suite checks the following components locally.
+
+- [Greedy scores](../tests/greedy.py) compare the native results with exact integer arithmetic through the smallest subnormal and largest finite F32 values. A wrong rank, premature stop, nonfinite score or tie for first fails. Equal second-place scores are legal.
+- [Cached generation](../tests/qwen_generation.py) compares CPU execution with an uncached binary64 implementation, detects miswired projections with identical shapes, exercises a one-bit change and checks interrupted checkpoint downloads using local fixtures.
+- [Answer certificates](../tests/qwen_answers.py) cover all matrix summaries and check whether a losing score changes the packed evidence. Small synthetic trajectories exercise proof generation, independent replay and rejection of a modified claim.
+- [Single-bit measurements](../tests/qwen_impact.py) check signed readout arithmetic and reject changes outside the selected coordinate. [Lean examples](../tests/AWQ.lean) cover the changed-digit and ranking predicates.
+- [Published results](../tests/qwen_public.py) cross-check counts, strict rankings, token differences and measured byte locations in the two summaries. Both SVG illustrations must regenerate exactly. These consistency tests cannot establish the authenticity of a runtime trace.

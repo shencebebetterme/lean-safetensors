@@ -68,7 +68,7 @@ def verify(tensors, name, converted, *, output=None):
     return result
 
 
-def graph(tensors, cfg, tokens):
+def graph(tensors, cfg, tokens, *, expose=False):
     """Build one bias-aware decoder. tokens=None selects batched past/present KV I/O."""
     cached = tokens is None
     h, heads, kv = cfg["hidden_size"], cfg["num_attention_heads"], cfg["num_key_value_heads"]
@@ -168,6 +168,9 @@ def graph(tensors, cfg, tokens):
                   "past_k": ["B", "P", kv, d], "past_v": ["B", "P", kv, d]}
         shapes = {"hidden": ["B", "T", h], "present_k": ["B", "S", kv, d],
                   "present_v": ["B", "S", kv, d]}
+        if expose:
+            shapes.update(activated=["B", "T", cfg["intermediate_size"]],
+                          down=["B", "T", h], attn_residual=["B", "T", h])
 
     def values(items):
         return [helper.make_tensor_value_info(name, TensorProto.FLOAT, shape) for name, shape in items.items()]

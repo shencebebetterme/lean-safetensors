@@ -129,3 +129,27 @@ example : packedGood.check 4 3 = false ∧ packedGood.check 5 2 = false ∧
     ({packedGood with after := [⟨1,0x100000000⟩]}).check 5 3 = false := by decide +kernel
 
 end PackedLogits
+
+-- Signed F16 readout inputs include negative zero and subnormals.
+example : (Half.mk 0 128).signedBits = 0x80000000 ∧
+    (Half.mk 1 128).signedBits = 0xb3800000 ∧
+    (Half.mk 255 251).signedBits = 0xc77fe000 ∧
+    (Half.mk 0 188).signedUnits = -16777216 ∧
+    (Half.mk 1 252).finite = false := by decide +kernel
+
+section OneDigit
+open Single
+
+-- Logical lane 2 reads slot 1, where the code is 14. Sequential order reads 6.
+private def single : Digit := ⟨⟨0xe0,0x06,0,0⟩, 2, false, true, 0xed, 0x6d, 7, ⟨0,60⟩⟩
+example : single.check = true ∧ single.change = -8 ∧
+    single.adjustment [1] = -(8 * 2^149) := by decide +kernel
+example : ({single with bit := 6}).check = false ∧
+    ({single with after := 0x6c}).check = false ∧
+    ({single with zero := true}).adjustment [2,3] = 40 * 2^149 := by decide +kernel
+
+private def dualReadout : Readout :=
+  ⟨[], ⟨0x3f800000, ⟨0,60⟩, ⟨0,60⟩, ⟨0,188⟩⟩, 0xbf800000, []⟩
+example : dualReadout.check = true ∧ dualReadout.margin false = 2^198 ∧ dualReadout.margin true = -(2^198) := by
+  decide +kernel
+end OneDigit

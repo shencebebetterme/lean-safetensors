@@ -29,4 +29,7 @@ if [[ ${1:-} == "--all" ]]; then
   python3 tests/reports.py
   python3 tests/greedy.py
   python3 tests/qwen_generation.py
+  python3 tests/qwen_answers.py
+  python3 tests/qwen_impact.py
+  python3 tests/qwen_public.py
 fi

@@ -1,4 +1,5 @@
 """Batched Qwen2 CPU prefill and incremental decoding with per-layer KV caches."""
+from functools import lru_cache
 from pathlib import Path
 import tempfile
 
@@ -6,6 +7,12 @@ import numpy as np
 import onnx
 from onnx import TensorProto, helper, numpy_helper
 import onnxruntime as ort
+
+
+@lru_cache(maxsize=1)
+def configure(threads):
+    """Keep a single intra-op pool for all decoder and classifier sessions."""
+    ort.set_global_thread_pool_sizes(intra_op_num_threads=threads, inter_op_num_threads=1)
 
 
 def session(raw):
@@ -44,10 +51,16 @@ class Cache:
         self.k = np.empty((batch, 0, kv, d), np.float32)
         self.v = np.empty_like(self.k)
 
-    def step(self, runner, x, factors):
+    def step(self, runner, x, factors, capture=None):
         size = (x.shape[0], self.k.shape[1] + x.shape[1], *self.k.shape[2:])
         feed = {"embedding": x, "past_k": self.k, "past_v": self.v, **factors}
-        y, k, v = runner.run(["hidden", "present_k", "present_v"], feed)
+        extra = [] if capture is None else ["activated", "down", "attn_residual"]
+        y, k, v, *observed = runner.run(["hidden", "present_k", "present_v", *extra], feed)
+        if capture is not None:
+            for key, values in zip(["hidden", *extra], [y, *observed], strict=True):
+                if values.shape[0] != 1 or values.dtype != np.float32 or not np.isfinite(values).all():
+                    raise ValueError(f"invalid local probe {key}")
+                capture[key] = values[0, -1].copy()
         if (y.shape != x.shape or k.shape != size or v.shape != size or
                 not all(np.isfinite(t).all() and t.dtype == np.float32 for t in (y, k, v))):
             raise ValueError("decoder returned an invalid hidden state or cache")

@@ -1,0 +1,508 @@
+{
+  "model": "Qwen/Qwen2.5-7B-Instruct-AWQ",
+  "revision": "b25037543e9394b818fdfca67ab2a00ecc7dd641",
+  "file_bytes": 5577943799,
+  "matrices_sha256": "c20b1f766c9545ce5e6c43a885a5d4af12165d4ad9b1a65fd7d40a077095827a",
+  "generation_sha256": "9212f417c76ae2468fe4ae1fe8dd732081614c35c2fdd41f1329e98a82504f09",
+  "verification_sha256": "e89ecf6145f11aac82551c5af2a44ddb3b19b9bab57a67345f2347eb9d5fdd6c",
+  "graphs": {
+    "0": "6ae52d4ecc0992473690340cd389aea19686cf9e0a9832f8567e3a9caddd8899",
+    "1": "65b4842bf4f3cd14b2658e4f1c8e2f107a5d3206fd9ce8c326bd72fe73393b6f",
+    "2": "1100e18bd126aecfc76ed5be834aebb52cac8dca9436f291a0f8b8e1594230ae",
+    "3": "bcf427b5d424cb162b2d80c9eeef2dacfa752917136d74d061e8caea96ba1c3d",
+    "4": "2582664574a919e37ee1b299ec01a2a526ec3f9437263258c99038b6ef368821",
+    "5": "12c80c801fa138a66259e0ba6e791aadfea12c80d7373c67bb84051fcdf2108e",
+    "6": "f2be871a3e54fc03dacd2e031831dff539fbea3c0c469ce1d1a5bb72c60a74a9",
+    "7": "de01427c58faecb1444265d104690b21f35800a3737b513a94f9c7786fab78bb",
+    "8": "deb80c415d9f902d946a89927fbacd597c1862879a5836af07f2833ebedb3c61",
+    "9": "59b64c72f7a9cf10613d5aad6342bcb2e3bed896b20f31cc5de72cf2573c4785",
+    "10": "9570fd070ca17e7c3422c46e8cc1bd55660df290369bddda08d5ad09864f73f3",
+    "11": "c2763a4fda3ef4eecebc0e4e0b30f88c1af9918337a40d89f9edea8f696b3caa",
+    "12": "45cd656a5863c410087a98f90137ba46d848d039b799a20c1fb189d44909cd95",
+    "13": "3d2cd894d8497bb52d9d593e1b2bf505e363431180ba1766961e9756760f75fb",
+    "14": "2bfe623392cccba604be0bc634b5b303ad8a11ded2271b591d1a3d52637ef1f3",
+    "15": "4a4fb1bc3619eecf90205495969bfc526f1ea303ded5aefdb9f6847422b984a2",
+    "16": "64bffed1e68d46c1ba1cf25cdbfec0859b4c2f70f8577eb6919891a748e5803d",
+    "17": "bd34838b77908b555176e0e8d9f87fce078ebb5d5ccf56125b6573acc8f64022",
+    "18": "325f16c885814e2a56422f9dc78e961424693c1c15c507dfc1cf066d247a0ecf",
+    "19": "45c7ccca54fa4ca2edb004bf6216f479a9244aa8c77a982edd2ab928268944a5",
+    "20": "10c41b72a2fb53c42d969d98144853c21911abcfdae0af2a846458df20075619",
+    "21": "78a2150ccfc0d811926d6584a80f3f8be3e44d41268ad05db1d419a157927b2a",
+    "22": "bd326fb6f250f66090bb7c7163dcd918099c19d2f0e657fc181cf79554d5d152",
+    "23": "0b063dc4cc8e7aea31f84f273f440e3230a2250df5cd65f3dd8c0e73f9f03af1",
+    "24": "16517ffef50ae63b8fdc9cc1735c4f255e2e448103f643cf0cba34de915dfffb",
+    "25": "e9b15c6b1bc75659efd063606c37b0fa5f651d5eade11bba72903a4eb010102b",
+    "26": "403bb710b19008f1a986fcaf136c3d2500e087d432fb4a1bba4bcdbbde12fe75",
+    "27": "43f4ae79ee60e86d5eeedfef3f76e8139f9e20fdba02c94c5c67c5afbd134be9"
+  },
+  "head_sha256": "9d7a78dc3d101329c3b8b7f2b513aa92edffb33f1825d5670066da5aa37b48b5",
+  "controls": {
+    "weight_bit": {
+      "changed_layer": 27,
+      "projection": "mlp.down_proj",
+      "sha256": "a21722ac4f7537ba8905e137317186544e188a7c61d69b7f1acdd304ebdd3f52",
+      "native": {
+        "message": "B mismatch at inputs 3278 and 3279, output 2570",
+        "ok": false
+      },
+      "first_difference": {
+        "initializer": "B",
+        "byte": 24344679,
+        "expected": 238,
+        "actual": 110,
+        "output": 2570,
+        "group": 25,
+        "target_nibble": 1,
+        "source_nibble": 1,
+        "source_bytes": 1,
+        "expected_digit": 14,
+        "actual_digit": 6,
+        "input": 3279,
+        "source": "qweight",
+        "file": "model-00002-of-00002.safetensors",
+        "file_offset": 358189188
+      },
+      "bit": {
+        "file_byte": 112779114,
+        "bit": 7,
+        "graph_bytes": 124769558,
+        "initializer_byte": 24344679,
+        "correct": 238,
+        "sequential": 110
+      }
+    },
+    "zero_bit": {
+      "changed_layer": 27,
+      "projection": "mlp.down_proj",
+      "sha256": "97857d05be3e68198486edebe8db0c0144cb2861c4a2bc8379a4877505b8360a",
+      "native": {
+        "message": "scale or zero-point mismatch at group 31, output 1788",
+        "ok": false
+      },
+      "first_difference": {
+        "initializer": "zeros",
+        "byte": 132327,
+        "expected": 71,
+        "actual": 103,
+        "output": 1788,
+        "group": 31,
+        "target_nibble": 1,
+        "source_nibble": 0,
+        "source_bytes": 1,
+        "expected_digit": 4,
+        "actual_digit": 6,
+        "source": "qzeros",
+        "file": "model-00002-of-00002.safetensors",
+        "file_offset": 386316029
+      },
+      "bit": {
+        "file_byte": 124636214,
+        "bit": 5,
+        "graph_bytes": 124769558,
+        "initializer_byte": 132327,
+        "correct": 71,
+        "sequential": 103
+      }
+    }
+  },
+  "runtime": {
+    "provider": "CPUExecutionProvider",
+    "onnxruntime": "1.24.4",
+    "onnx": "1.20.1",
+    "dtype": "F32",
+    "threads": 4,
+    "operator": "com.microsoft::MatMulNBits",
+    "bits": 4,
+    "block_size": 128
+  },
+  "max_new_tokens": 32,
+  "reference": {
+    "torch": "2.9.1+cpu",
+    "transformers": "4.51.3",
+    "threads": 4
+  },
+  "projection_count": 196,
+  "checked_coefficients": 6525288448,
+  "scales": 50978816,
+  "subnormals": 14,
+  "vocabulary": 152064,
+  "native": {
+    "stable_steps": 80,
+    "completed": 9,
+    "steps": 80,
+    "checked_pairs": 12165120
+  },
+  "requests": [
+    {
+      "prompt": "Write one example of a common English first name.",
+      "input_tokens": 39,
+      "modes": {
+        "correct": {
+          "text": "A common English first name is \"Emma.\"",
+          "token_ids": [
+            32,
+            4185,
+            6364,
+            1156,
+            829,
+            374,
+            330,
+            89074,
+            1189,
+            151645
+          ],
+          "complete": true,
+          "stable_steps": 10,
+          "min_top1_gap": 0.12870216369628906,
+          "max_abs": 8.487701416015625e-05,
+          "relative_l2": 2.7219584913371973e-06,
+          "witness_sha256": "6202c4660fbe4c035dd597096cf835944d7666f3da835c726e5afdaf2c0723a4"
+        },
+        "weight_bit": {
+          "text": "Sure! A common English first name is \"Emma.\"",
+          "token_ids": [
+            39814,
+            0,
+            362,
+            4185,
+            6364,
+            1156,
+            829,
+            374,
+            330,
+            89074,
+            1189,
+            151645
+          ],
+          "complete": true,
+          "stable_steps": 12,
+          "min_top1_gap": 0.1318511962890625,
+          "max_abs": 0.0001010894775390625,
+          "relative_l2": 3.010939101271281e-06,
+          "witness_sha256": "21a811d9265c303bd227e58fb3f9b5a4bf63cd4d93501677a49c9c923c88014f",
+          "first_change": 0,
+          "comparison": {
+            "correct_ort": {
+              "winner": 32,
+              "alternative": 39814,
+              "winner_logit": 25.18389129638672,
+              "alternative_logit": 25.047407150268555,
+              "alternative_rank": 3
+            },
+            "control_ort": {
+              "winner": 39814,
+              "alternative": 32,
+              "winner_logit": 25.023691177368164,
+              "alternative_logit": 24.698875427246094,
+              "alternative_rank": 3
+            },
+            "correct_transformers": {
+              "winner": 32,
+              "alternative": 39814,
+              "winner_logit": 25.18391227722168,
+              "alternative_logit": 25.047374725341797,
+              "alternative_rank": 3
+            },
+            "control_transformers": {
+              "winner": 39814,
+              "alternative": 32,
+              "winner_logit": 25.023643493652344,
+              "alternative_logit": 24.698877334594727,
+              "alternative_rank": 3
+            }
+          }
+        },
+        "zero_bit": {
+          "text": "A common English first name is \"Emma.\"",
+          "token_ids": [
+            32,
+            4185,
+            6364,
+            1156,
+            829,
+            374,
+            330,
+            89074,
+            1189,
+            151645
+          ],
+          "complete": true,
+          "stable_steps": 10,
+          "min_top1_gap": 0.07115364074707031,
+          "max_abs": 8.7738037109375e-05,
+          "relative_l2": 2.766792665879485e-06,
+          "witness_sha256": "b6c657cd9aa34b968d245467131b3b784d7261459dce2c5c6ee29729bea6afb0",
+          "first_change": null
+        }
+      }
+    },
+    {
+      "prompt": "写一个 Python 函数名表示读取模型权重，只输出函数名。",
+      "input_tokens": 46,
+      "modes": {
+        "correct": {
+          "text": "```python\ndef read_model_weights()\n```",
+          "token_ids": [
+            73594,
+            12669,
+            198,
+            750,
+            1349,
+            5047,
+            21114,
+            741,
+            73594,
+            151645
+          ],
+          "complete": true,
+          "stable_steps": 10,
+          "min_top1_gap": 0.014005661010742188,
+          "max_abs": 0.00024819374084472656,
+          "relative_l2": 6.812133533615073e-06,
+          "witness_sha256": "b44dd5d73734434cd3a28d67d8bb34df91b49dba4f6251dbdc3e497861e6b9b2"
+        },
+        "weight_bit": {
+          "text": "```python\ndef read_model_weights()\n```",
+          "token_ids": [
+            73594,
+            12669,
+            198,
+            750,
+            1349,
+            5047,
+            21114,
+            741,
+            73594,
+            151645
+          ],
+          "complete": true,
+          "stable_steps": 10,
+          "min_top1_gap": 0.016307830810546875,
+          "max_abs": 0.0002484321594238281,
+          "relative_l2": 6.815482862476485e-06,
+          "witness_sha256": "5eed197fe73b7529bbbdc21e0af9c888079cb5fab12ed355e5eb73435ad57ec1",
+          "first_change": null
+        },
+        "zero_bit": {
+          "text": "read_model_weights",
+          "token_ids": [
+            878,
+            5047,
+            21114,
+            151645
+          ],
+          "complete": true,
+          "stable_steps": 4,
+          "min_top1_gap": 0.023834228515625,
+          "max_abs": 0.00015354156494140625,
+          "relative_l2": 4.741288768530827e-06,
+          "witness_sha256": "224da646f60929cd3e17b6e943d291f2499302c1bf452136d933aff80b992c2c",
+          "first_change": 0,
+          "comparison": {
+            "correct_ort": {
+              "winner": 73594,
+              "alternative": 878,
+              "winner_logit": 25.69049072265625,
+              "alternative_logit": 25.553768157958984,
+              "alternative_rank": 2
+            },
+            "control_ort": {
+              "winner": 878,
+              "alternative": 73594,
+              "winner_logit": 25.614580154418945,
+              "alternative_logit": 25.59074592590332,
+              "alternative_rank": 2
+            },
+            "correct_transformers": {
+              "winner": 73594,
+              "alternative": 878,
+              "winner_logit": 25.690574645996094,
+              "alternative_logit": 25.55379295349121,
+              "alternative_rank": 2
+            },
+            "control_transformers": {
+              "winner": 878,
+              "alternative": 73594,
+              "winner_logit": 25.614612579345703,
+              "alternative_logit": 25.59083366394043,
+              "alternative_rank": 2
+            }
+          }
+        }
+      }
+    },
+    {
+      "prompt": "What is the capital of France?",
+      "input_tokens": 36,
+      "modes": {
+        "correct": {
+          "text": "The capital of France is Paris.",
+          "token_ids": [
+            785,
+            6722,
+            315,
+            9625,
+            374,
+            12095,
+            13,
+            151645
+          ],
+          "complete": true,
+          "stable_steps": 8,
+          "min_top1_gap": 5.550056457519531,
+          "max_abs": 7.62939453125e-05,
+          "relative_l2": 2.5855728266090884e-06,
+          "witness_sha256": "9def9f6b9355c542d7e66bd574cf6ecbcae7ad67a458f595f775bd968a30bddd"
+        },
+        "weight_bit": {
+          "text": "The capital of France is Paris.",
+          "token_ids": [
+            785,
+            6722,
+            315,
+            9625,
+            374,
+            12095,
+            13,
+            151645
+          ],
+          "complete": true,
+          "stable_steps": 8,
+          "min_top1_gap": 5.516170501708984,
+          "max_abs": 8.106231689453125e-05,
+          "relative_l2": 2.589883175165533e-06,
+          "witness_sha256": "88dfd1589eb4fa4f529210003c5b53150114bf1d8cfc2f78a50ffcec668fc721",
+          "first_change": null
+        },
+        "zero_bit": {
+          "text": "The capital of France is Paris.",
+          "token_ids": [
+            785,
+            6722,
+            315,
+            9625,
+            374,
+            12095,
+            13,
+            151645
+          ],
+          "complete": true,
+          "stable_steps": 8,
+          "min_top1_gap": 5.619022369384766,
+          "max_abs": 8.106231689453125e-05,
+          "relative_l2": 2.602906790425505e-06,
+          "witness_sha256": "9893d0bc669a410fa2388586d722967bbfe01adc937af3cf5e792d9e96708a43",
+          "first_change": null
+        }
+      }
+    }
+  ],
+  "kernel": {
+    "scores": 24330240,
+    "roots": 124,
+    "requests": [
+      {
+        "request": 0,
+        "modes": [
+          "correct",
+          "weight_bit",
+          "zero_bit"
+        ],
+        "steps": 32,
+        "scores": 9732096,
+        "roots": 47,
+        "declarations": 2466,
+        "answers_sha256": "b8b11cccccf91b67e1796364490c8cc678e89e5e58448b484c25976684b72dff"
+      },
+      {
+        "request": 1,
+        "modes": [
+          "correct",
+          "weight_bit",
+          "zero_bit"
+        ],
+        "steps": 24,
+        "scores": 7299072,
+        "roots": 39,
+        "declarations": 2442,
+        "answers_sha256": "6306e8dadddf48f6134efe5e11832008128d4e971fdf3a2be1901610a106717c"
+      },
+      {
+        "request": 2,
+        "modes": [
+          "correct",
+          "weight_bit",
+          "zero_bit"
+        ],
+        "steps": 24,
+        "scores": 7299072,
+        "roots": 38,
+        "declarations": 2439,
+        "answers_sha256": "c2152968afd4bf860af970dd189a5083ec417dbdb40c38dfa2eb4b2c464d8ec7"
+      }
+    ]
+  },
+  "impact": {
+    "events": [
+      {
+        "request": 0,
+        "mode": "weight_bit",
+        "source": "qweight",
+        "row": 3279,
+        "output": 2570,
+        "affected_coefficients": 1,
+        "source_word_offset": 358189188,
+        "scale_offset": 1570926228,
+        "initializer_byte": 24344679,
+        "bit": 7,
+        "before": 238,
+        "after": 110,
+        "changed_hidden_values": 1,
+        "activation_sum": -38.45528793334961,
+        "correct_hidden": -31.733734130859375,
+        "control_hidden": 53.66357421875,
+        "correct_down": 343.4453430175781,
+        "control_down": 428.8426513671875,
+        "exact_delta": 85.39777808636427,
+        "down_delta": 85.39730834960938,
+        "absolute_error": 0.0004697367548942566,
+        "from_token": 32,
+        "to_token": 39814,
+        "original_margin": 0.7913279669385372,
+        "control_margin": -1.897779665122231,
+        "predicted_margin": -1.897794456837767
+      },
+      {
+        "request": 1,
+        "mode": "zero_bit",
+        "source": "qzeros",
+        "row": 31,
+        "output": 1788,
+        "affected_coefficients": 128,
+        "source_word_offset": 386316028,
+        "scale_offset": 1570967672,
+        "initializer_byte": 132327,
+        "bit": 5,
+        "before": 71,
+        "after": 103,
+        "changed_hidden_values": 1,
+        "activation_sum": 67.48089667374734,
+        "correct_hidden": -56.295806884765625,
+        "control_hidden": -63.174007415771484,
+        "correct_down": -49.07215118408203,
+        "control_down": -55.95035171508789,
+        "exact_delta": -6.878240810861698,
+        "down_delta": -6.878200531005859,
+        "absolute_error": 4.0279855838321055e-05,
+        "from_token": 73594,
+        "to_token": 878,
+        "original_margin": 0.7807619873256847,
+        "control_margin": -0.13659948429077465,
+        "predicted_margin": -0.13660485650806634
+      }
+    ],
+    "declarations": 5060,
+    "roots": 46,
+    "sha256": "bab66dc750c665fee60bc47fa51edf7449d7ddc1cabca085dba1279d19c07911"
+  }
+}

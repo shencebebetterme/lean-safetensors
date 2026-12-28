@@ -14,6 +14,7 @@ from qwen_layer import tiny
 import awq_generate
 import qwen_checkpoint as checkpoint
 import qwen_data as data
+import qwen_decode as decode
 import qwen_model as model
 import qwen_ort as runtime
 import qwen_reference as reference
@@ -77,6 +78,40 @@ class Generation(unittest.TestCase):
         q.input[1] = "self_attn.o_proj.B"
         with self.assertRaisesRegex(ValueError, "unexpected packed node"):
             model.verify_matrix(graph, block, data.QUERY)
+
+    def test_one_bit_changes_only_one_projection_output(self):
+        weights = SmallWeights()
+        block, name = weights.source.tensors, "mlp.down_proj"
+        # Odd rows target the high nibble, leaving the low one intact.
+        block[name + ".qweight"][1, 0] = 0x6E0
+        block[name + ".qzeros"][1, 0] = 0x60400
+        raw = runtime.graph(block, weights.cfg, None, expose=True)
+        decode.configure(2)
+
+        def run(graph):
+            runner = decode.session(graph)
+            probe = {}
+            embed = weights.source.embeddings.astype(np.float32)[None]
+            decode.Cache(weights.cfg, 1).step(runner, embed, decode.positions(weights.cfg, 0, 4), probe)
+            return probe
+
+        baseline = run(raw)
+        for field, col, bit in [("qweight", 2, 7), ("qzeros", 4, 5)]:
+            wrong, detail = model.wrong_digit(raw, block, name, field, 1, col)
+            self.assertEqual(detail["bit"], bit)
+            self.assertEqual(detail["graph_bytes"], len(raw))
+            self.assertEqual(len(wrong), len(raw))
+            self.assertEqual(sum((x ^ y).bit_count() for x, y in zip(raw, wrong, strict=True)), 1)
+            data = model.verify_control(wrong, block, name, weights.fields, source=field)
+            self.assertEqual(data["first_difference"]["source"], field)
+            self.assertEqual(data["first_difference"]["output"], col)
+            changed = run(wrong)
+            for key in ("activated", "attn_residual", "down", "hidden"):
+                at = np.flatnonzero(baseline[key] != changed[key])
+                self.assertEqual(at.tolist(), [col] if key in ("down", "hidden") else [])
+        for field, row, col in (("unknown", 1, 2), ("qweight", 512, 1), ("qzeros", 1, 0)):
+            with self.assertRaises(ValueError):
+                model.wrong_digit(raw, block, name, field, row, col)
 
     def test_stopping_and_strict_winners(self):
         with self.assertRaisesRegex(ValueError, "ambiguous"):

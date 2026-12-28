@@ -12,8 +12,22 @@ VOCAB = 152064
 FAULTS = {"q_order": "self_attn.q_proj", "k_order": "self_attn.k_proj",
           "v_order": "self_attn.v_proj", "o_order": "self_attn.o_proj",
           "gate_order": "mlp.gate_proj", "up_order": "mlp.up_proj", "down_order": "mlp.down_proj"}
+# One sequential nibble lookup in the last down projection. Each tuple gives
+# the source field, source row (input or group), and logical output column.
+BIT_CONTROLS = {"weight_bit": ("qweight", 3279, 2570), "zero_bit": ("qzeros", 31, 1788)}
+FAULTS.update({mode: "mlp.down_proj" for mode in BIT_CONTROLS})
 STOP = frozenset({151645, 151643})
 DEFAULT_PROMPT = "What is the capital of France?"
+EXAMPLE_PROMPTS = (
+    DEFAULT_PROMPT,
+    DEFAULT_PROMPT + " Answer in one word.",
+    "请只输出 37 × 19 的结果，不要解释。",
+    'Translate "The train leaves at 7:30." into French. Return only the translation.',
+)
+EXAMPLE_MODES = ("correct", "q_order", "o_order", "v_order", "down_order")
+BIT_PROMPTS = ("Write one example of a common English first name.",
+               "写一个 Python 函数名表示读取模型权重，只输出函数名。", DEFAULT_PROMPT)
+BIT_MODES = ("correct", *BIT_CONTROLS)
 
 
 def render(prompt):

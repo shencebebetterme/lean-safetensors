@@ -1,6 +1,6 @@
 # Command-line contract
 
-[README](../README.md) · [Verification and evidence](validation.md) · [awq-check observations](awq.md#observation-format) · [awq-check --matrix](layer.md#check-a-complete-exported-projection)
+[README](../README.md) · [Verification and evidence](validation.md) · [awq-check --trace](#check-two-greedy-score-traces) · [awq-check observations](awq.md#observation-format) · [awq-check --matrix](layer.md#check-a-complete-exported-projection)
 
 ```text
 safetensors-check [--json] [--list | --tensor NAME [--rows START COUNT] | --byte OFFSET] [--remote-size BYTES | --index [--shard-size FILE BYTES]...] [--] FILE...
@@ -132,3 +132,38 @@ Every failure includes `code` and `message`. Count mismatches include `expected`
 | `rows_out_of_bounds` | The requested end exceeds `axis_size` on the first axis |
 
 The first failing condition determines the diagnostic. An invalid file can have several defects.
+
+## Check two greedy score traces
+
+`awq-check --trace [--] FILE` takes one regular Safetensors file, at most 64,000,000 bytes including a header of at most 64,000 bytes. Use `--` before a path starting with a hyphen. Supply exactly the following four tensors. Let `s` be the number of generated steps (1–48) and `v` the vocabulary size (2–152,064).
+
+| Name | Dtype and shape | Meaning |
+|---|---|---|
+| `runtime` | F32 `[s,v]` | Scores at each recorded prefix in the exported runtime |
+| `reference` | F32 `[s,v]` | Independently computed scores on those same prefixes |
+| `tokens` | U32 `[s,1]` | Zero-based ID of the strict winner in both rows |
+| `runners` | U32 `[s,1]` | Zero-based ID of any highest scoring runtime alternative |
+
+Both score rows must be finite. A tie for first place fails. Qwen stop IDs 151,645 and 151,643 may appear in `tokens` only at the final step. The checker reports whether the last step reached either ID. Other stop policies require a separate interpretation of `complete`. The file contains no prompts or model identity. Binding it to a model, a tokenizer, identical prefixes and actual executions is the caller’s responsibility.
+
+Using [the test dependencies](../tests/requirements.txt), create a two-row example.
+
+```sh
+python3 - <<'PY'
+import numpy as np
+from safetensors.numpy import save_file
+save_file({
+    "runtime": np.array([[2, 1, 1], [4, 2, 0]], dtype="<f4"),
+    "reference": np.array([[1.75, 1, 1], [4, 2, 1]], dtype="<f4"),
+    "tokens": np.array([[0], [0]], dtype="<u4"),
+    "runners": np.array([[1], [1]], dtype="<u4"),
+}, "scores.safetensors")
+PY
+.lake/build/bin/awq-check --trace scores.safetensors
+```
+
+JSON success (exit 0) includes `ok`, `shape`, `checked_pairs`, `complete`, `stable_steps` and `records`. Here all six pairs agree on two winning choices and `complete` is false. Only the first choice meets the sufficient bound for stability. Each record includes `token`, `runner` and unsigned F32 bit patterns `runtime_bits`, `runner_bits` and `reference_bits` for the runtime winner, runtime runner-up and reference winner.
+
+`margin_units` is the runtime gap between first and second. `max_error_units` is the largest absolute runtime/reference difference over the entire row. Both are **integers in units of 2⁻¹⁴⁹**. Use a JSON reader with arbitrary precision integers. `stable` is true exactly when the gap exceeds twice the measured error. Equality gives false even if the two observed winners coincide. [The path theorem](../SafeTensors/AWQGeneration.lean) describes the resulting guarantee under a uniform bound at each recorded prefix.
+
+A rejected file returns JSON with `ok: false` and `message`, and exits 1. Usage errors exit 2. See [the full Qwen run](generation.md) for paired traces and independent proof replay.

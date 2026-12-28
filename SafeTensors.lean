@@ -14,3 +14,4 @@ import SafeTensors.AWQMatrix
 import SafeTensors.AWQActivation
 import SafeTensors.AWQGeneration
 import SafeTensors.AWQPacked
+import SafeTensors.AWQBitChange

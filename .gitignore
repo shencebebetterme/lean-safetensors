@@ -28,7 +28,12 @@ generation.json
 matrices.json
 verification.json
 # Per-prompt evidence contains full local logits and token IDs.
-Stepa[0-9]*.lean
-Stepb[0-9]*.lean
+Step[a-e][0-9]*.lean
 Answers.lean
 answers.json
+/qwen-bit-run/
+/qwen-bit-verified/
+/qwen-impact/
+WeightCase.lean
+ZeroCase.lean
+impact.json

@@ -1,6 +1,6 @@
 # What a packing error changes inside Qwen’s first decoder layer
 
-[中文说明](layer.zh-CN.md) · [Measured CPU run](qwen-layer.json) · [Transformers comparison](qwen-transformers.json) · [Check your own export](#check-a-complete-exported-projection) · [A 384 KB version](awq.md)
+[中文说明](layer.zh-CN.md) · [Full generation](generation.md) · [Measured CPU run](qwen-layer.json) · [Transformers comparison](qwen-transformers.json) · [Check your own export](#check-a-complete-exported-projection) · [A 384 KB version](awq.md)
 
 A four-bit weight converter can preserve every shape and still move the output of a projection from **+20.922 to −19.770**. We ran two complete layer-0 graphs on the actual embeddings of `Lean verifies AI.`. The only changes were the query projection’s packed weight and zero-point buffers. The second graph deliberately treats [AWQ’s physical nibble order](awq.md#which-bytes-produced-the-sign-flip) as logical output order. This is a controlled converter error, with no evidence of a defect in Qwen, Safetensors or ONNX Runtime.
 

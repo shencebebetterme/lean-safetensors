@@ -104,6 +104,17 @@ open Lean SafeTensors
 #print axioms AWQ.Greedy.Packed.Step.reversed
 #print axioms AWQ.Greedy.Packed.Run.checked
 #print axioms AWQ.Greedy.Packed.Run.path
+#print axioms AWQ.Half.signed_exact
+#print axioms AWQ.Single.Digit.locality
+#print axioms AWQ.Single.Digit.coefficients
+#print axioms AWQ.Single.Digit.shift
+#print axioms AWQ.Single.Digit.source_change
+#print axioms AWQ.Single.Probe.exact
+#print axioms AWQ.Single.Readout.unchanged
+#print axioms AWQ.Single.Readout.shifted
+#print axioms AWQ.Single.Readout.difference
+#print axioms AWQ.Single.Readout.order
+#print axioms AWQ.Single.Readout.margin_bound
 
 -- Audit all theorems in every imported project module, including private
 -- lemmas. Fail on a project axiom or a transitive dependency outside Lean's

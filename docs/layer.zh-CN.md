@@ -1,6 +1,6 @@
 # 一个打包错误怎样改变 Qwen 的首层注意力
 
-[English](layer.md) · [实测报告](qwen-layer.json) · [Transformers 交叉验证](qwen-transformers.json) · [检查完整矩阵](#检查完整矩阵) · [仅需 384 KB 的单组实验](awq.zh-CN.md)
+[English](layer.md) · [完整生成](generation.zh-CN.md) · [实测报告](qwen-layer.json) · [Transformers 交叉验证](qwen-transformers.json) · [检查完整矩阵](#检查完整矩阵) · [仅需 384 KB 的单组实验](awq.zh-CN.md)
 
 用真实的 `Lean verifies AI.` 四个词元运行 Qwen2.5-7B-Instruct-AWQ 的第 0 层。两份 ONNX 图都加载成功并在 CPU 上完成计算。控制组只替换查询投影 `q_proj` 的权重与零点缓冲区，故意把 [AWQ 半字节的物理位置](awq.zh-CN.md#一个系数怎样翻转符号)当成逻辑通道。**首词元的第 509 号查询分量从 +20.922 变成 −19.770。** 这是人为注入的转换错误，实验未显示模型、文件格式或运行时本身存在缺陷。
 

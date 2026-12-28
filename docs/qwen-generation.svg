@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" width="1200" height="640" role="img" aria-labelledby="title desc">
+<title id="title">A packing error changed 7:30 to 7:31</title><desc id="desc">Prompt: Translate "The train leaves at 7:30." into French. Return only the translation. Correct answer: Le train part à 7h30. Mispacked query projection: The train leaves at 7:31.</desc>
+<g font-family="DejaVu Sans,sans-serif">
+<rect x="0" y="0" width="1200" height="640" rx="20" fill="#f6f8fa"/>
+<text x="48" y="50" fill="#506176" font-size="17" font-weight="700" text-anchor="start">QWEN2.5-7B-INSTRUCT-AWQ   /   ONNX RUNTIME CPU</text>
+<text x="1152" y="50" fill="#506176" font-size="17" font-weight="400" text-anchor="end">28 layers   ·   196 projections</text>
+<text x="48" y="113" fill="#132335" font-size="40" font-weight="700" text-anchor="start">A packing error changed 7:30 to 7:31</text>
+<text x="48" y="158" fill="#132335" font-size="22" font-weight="400" text-anchor="start">Translate "The train leaves at 7:30." into French. Return only the translation.</text>
+<rect x="48" y="194" width="542" height="279" rx="14" fill="#ffffff"/>
+<rect x="48" y="216" width="5" height="53" rx="2" fill="#00705c"/>
+<text x="73" y="235" fill="#00705c" font-size="17" font-weight="700" text-anchor="start">CORRECT CONVERSION</text>
+<text x="73" y="286" fill="#132335" font-size="28" font-weight="700" text-anchor="start">Le train part à 7h30.</text>
+<text x="73" y="332" fill="#506176" font-size="17" font-weight="400" text-anchor="start">First-token logits</text>
+<text x="73" y="381" fill="#132335" font-size="20" font-weight="700" text-anchor="start" font-family="DejaVu Sans Mono,monospace">Le</text>
+<rect x="143" y="364" width="314" height="18" rx="4" fill="#e6ebef"/>
+<rect x="143" y="364" width="280.45" height="18" rx="4" fill="#00705c"/>
+<text x="558" y="381" fill="#00705c" font-size="20" font-weight="700" text-anchor="end" font-family="DejaVu Sans Mono,monospace">35.726</text>
+<text x="73" y="428" fill="#132335" font-size="20" font-weight="400" text-anchor="start" font-family="DejaVu Sans Mono,monospace">The</text>
+<rect x="143" y="411" width="314" height="18" rx="4" fill="#e6ebef"/>
+<rect x="143" y="411" width="165.36" height="18" rx="4" fill="#98abba"/>
+<text x="558" y="428" fill="#506176" font-size="20" font-weight="700" text-anchor="end" font-family="DejaVu Sans Mono,monospace">21.065</text>
+<rect x="610" y="194" width="542" height="279" rx="14" fill="#ffffff"/>
+<rect x="610" y="216" width="5" height="53" rx="2" fill="#a24111"/>
+<text x="635" y="235" fill="#a24111" font-size="17" font-weight="700" text-anchor="start">LAYER 0 QUERY · PERMUTATION SKIPPED</text>
+<text x="635" y="286" fill="#132335" font-size="28" font-weight="700" text-anchor="start">The train leaves at 7:31.</text>
+<text x="635" y="332" fill="#506176" font-size="17" font-weight="400" text-anchor="start">First-token logits</text>
+<text x="635" y="381" fill="#132335" font-size="20" font-weight="400" text-anchor="start" font-family="DejaVu Sans Mono,monospace">Le</text>
+<rect x="705" y="364" width="314" height="18" rx="4" fill="#e6ebef"/>
+<rect x="705" y="364" width="103.27" height="18" rx="4" fill="#98abba"/>
+<text x="1120" y="381" fill="#506176" font-size="20" font-weight="700" text-anchor="end" font-family="DejaVu Sans Mono,monospace">13.155</text>
+<text x="635" y="428" fill="#132335" font-size="20" font-weight="700" text-anchor="start" font-family="DejaVu Sans Mono,monospace">The</text>
+<rect x="705" y="411" width="314" height="18" rx="4" fill="#e6ebef"/>
+<rect x="705" y="411" width="194.26" height="18" rx="4" fill="#a24111"/>
+<text x="1120" y="428" fill="#a24111" font-size="20" font-weight="700" text-anchor="end" font-family="DejaVu Sans Mono,monospace">24.747</text>
+<text x="48" y="520" fill="#132335" font-size="23" font-weight="700" text-anchor="start">Other prompts missed this same packing error</text>
+<text x="48" y="562" fill="#506176" font-size="18" font-weight="400" text-anchor="start">Capital of France</text>
+<text x="48" y="597" fill="#00705c" font-size="20" font-weight="700" text-anchor="start">Same tokens</text>
+<text x="329" y="562" fill="#506176" font-size="18" font-weight="400" text-anchor="start">One-word answer</text>
+<text x="329" y="597" fill="#00705c" font-size="20" font-weight="700" text-anchor="start">Same tokens</text>
+<text x="610" y="562" fill="#506176" font-size="18" font-weight="400" text-anchor="start">37 × 19</text>
+<text x="610" y="597" fill="#00705c" font-size="20" font-weight="700" text-anchor="start">Same tokens</text>
+<text x="891" y="562" fill="#506176" font-size="18" font-weight="400" text-anchor="start">Translation</text>
+<text x="891" y="597" fill="#a24111" font-size="20" font-weight="700" text-anchor="start">Changed at token 1</text>
+</g>
+</svg>
