@@ -64,6 +64,7 @@ inductive ReadProblem where
   | indexFile (e : Failure)
   | indexJSON (detail : String)
   | invalidFilename (name : String)
+  | captureSet
   | missingShard (name : String)
   | symlinkShard (name : String)
   | shard (name : String) (e : Failure)
@@ -102,14 +103,14 @@ private def readManifest (path : System.FilePath) :
     return ((parseManifest json).map (fun m => (n, m))).mapError ReadProblem.indexJSON
   catch e => return .error (.indexFile (.io e.toString))
 
-private def readShard (folder : System.FilePath) (name : String) :
+private def readShard (folder : System.FilePath) (name : String) (size : Option Nat) :
     IO (Except ReadProblem Shard) := do
   let path := folder / name
   try
     let stat ← path.symlinkMetadata
     if stat.type == .symlink then return .error (.symlinkShard name)
     if stat.type != .file then return .error (.shard name .notRegular)
-    match ← inspectFile path with
+    match ← inspectFile path size with
     | .ok file => return .ok ⟨name, file⟩
     | .error e => return .error (.shard name e)
   catch e =>
@@ -117,19 +118,23 @@ private def readShard (folder : System.FilePath) (name : String) :
     | .noFileOrDirectory .. => return .error (.missingShard name)
     | _ => return .error (.shard name (.io e.toString))
 
-/-- Each referenced file is checked once. Unrelated files in the directory
-are outside the inventory. No model weights are materialized. -/
-def inspectIndex (path : System.FilePath) : IO (Except ReadProblem Bundle) := do
+/-- A nonempty size map selects captures of the prefix and header only.
+An exact match is required before opening any shard so a missing size cannot
+silently switch to local-file mode. The source of the sizes is trusted as in
+`inspectFile`. -/
+def inspectIndex (path : System.FilePath) (sizes : Std.TreeMap String Nat := ∅) :
+    IO (Except ReadProblem Bundle) := do
   match ← readManifest path with
   | .error e => return .error e
   | .ok (n, index) =>
     match plan index with
     | .error e => return .error e
     | .ok filenames =>
+      if !sizes.isEmpty && sizes.keys != filenames then return .error .captureSet
       let folder := path.parent.getD "."
       let mut files := []
       for name in filenames do
-        match ← readShard folder name with
+        match ← readShard folder name sizes[name]? with
         | .error e => return .error e
         | .ok file => files := file :: files
       let shards := files.reverse

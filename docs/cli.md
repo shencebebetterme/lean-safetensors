@@ -3,10 +3,10 @@
 [README](../README.md) · [Verification and evidence](validation.md)
 
 ```text
-safetensors-check [--json] [--list | --tensor NAME | --byte OFFSET] [--remote-size BYTES | --index] [--] FILE...
+safetensors-check [--json] [--list | --tensor NAME | --byte OFFSET] [--remote-size BYTES | --index [--shard-size FILE BYTES]...] [--] FILE...
 ```
 
-- `--index` checks local Hugging Face shard indices and all their referenced files. See the [separate index schema and profile](shards.md). The rest of this page describes single-file and capture modes.
+- `--index` checks Hugging Face shard indices and all referenced files. Pass one `--shard-size FILE BYTES` per shard to use header captures with their reported remote lengths. See the [separate index schema and profile](shards.md). The rest of this page describes single-file and capture modes.
 - Local mode reads the prefix and header of each regular file and obtains the complete size from file metadata. The CLI does not open network connections or load a tensor framework.
 - `--remote-size BYTES` accepts exactly one local capture and supplies the full length of the remote object. Fetch the first eight bytes, interpret them as an unsigned little-endian length `N`, and reject lengths over 100,000,000 or longer than the available file. Keep the exact first `8 + N` bytes, including padding. Use an immutable version for both range requests and the size. The checker cannot confirm remote availability.
 - `--list` adds tensors ordered by their payload intervals. `--tensor NAME` returns only the requested entry after validating the complete layout. Looking up a nonexistent name fails the file.

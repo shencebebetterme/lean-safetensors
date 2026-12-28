@@ -5,7 +5,7 @@ import Lean.Data.Json
 open Lean SafeTensors
 
 private def usage :=
-  "Usage: safetensors-check [--json] [--list | --tensor NAME | --byte OFFSET] [--remote-size BYTES | --index] [--] FILE...\n\n" ++
+  "Usage: safetensors-check [--json] [--list | --tensor NAME | --byte OFFSET] [--remote-size BYTES | --index [--shard-size FILE BYTES]...] [--] FILE...\n\n" ++
   "Read the 8-byte prefix and JSON header, then check tensor extents against the file size.\n" ++
   "  --json               Print one JSON object per file, including errors.\n" ++
   "  --list               Include tensors in physical order and inclusive HTTP ranges.\n" ++
@@ -13,6 +13,7 @@ private def usage :=
   "  --byte OFFSET        Resolve one absolute file byte to row-major coordinates.\n" ++
   "  --remote-size BYTES  Validate one prefix+header capture against the full object size.\n" ++
   "  --index              Check a local weight_map and every referenced sibling shard.\n" ++
+  "  --shard-size FILE N  In index mode, use prefix+header captures. Give all shard sizes.\n" ++
   "  --                   Treat all remaining arguments as paths.\n" ++
   "Exit status: 0 all valid, 1 file or lookup error, 2 usage error."
 
@@ -23,6 +24,7 @@ private structure CliOptions where
   tensor : Option String := none
   byte : Option Nat := none
   remoteSize : Option Nat := none
+  shardSizes : Std.TreeMap String Nat := ∅
   paths : Array String := #[]
 
 private def parseArgs (opts : CliOptions) : List String → Except String CliOptions
@@ -44,6 +46,12 @@ private def parseArgs (opts : CliOptions) : List String → Except String CliOpt
     let some n := value.toNat? | throw "--remote-size expects a nonnegative byte count"
     if n ≥ u64Limit then throw "--remote-size exceeds the unsigned 64-bit limit"
     parseArgs { opts with remoteSize := some n } rest
+  | "--shard-size" :: name :: value :: rest => do
+    if !Shards.flatFilename name then throw "--shard-size expects a flat shard filename"
+    if opts.shardSizes.contains name then throw "duplicate --shard-size for the same shard"
+    let some n := value.toNat? | throw "--shard-size expects a nonnegative byte count"
+    if n ≥ u64Limit then throw "--shard-size exceeds the unsigned 64-bit limit"
+    parseArgs { opts with shardSizes := opts.shardSizes.insert name n } rest
   | path :: rest =>
     if path.startsWith "-" then .error s!"unknown or incomplete option {Json.renderString path}"
     else parseArgs { opts with paths := opts.paths.push path } rest
@@ -54,7 +62,9 @@ private def options (args : List String) : Except String CliOptions := do
   if opts.list.toNat + opts.tensor.isSome.toNat + opts.byte.isSome.toNat > 1 then
     throw "choose --list, --tensor NAME or --byte OFFSET"
   if opts.index && opts.byte.isSome then throw "--byte expects a single-file address space"
-  if opts.index && opts.remoteSize.isSome then throw "--index expects local files"
+  if opts.index && opts.remoteSize.isSome then throw "use --shard-size for index captures"
+  if !opts.shardSizes.isEmpty && (!opts.index || opts.paths.size != 1) then
+    throw "--shard-size requires --index and one index file"
   if opts.remoteSize.isSome && opts.paths.size != 1 then
     throw "--remote-size expects one prefix+header capture"
   return opts
@@ -136,6 +146,8 @@ private def mapDiagnostic : Shards.Issue → Diagnostic
 private def indexDiagnostic : Shards.ReadProblem → Diagnostic
   | .indexFile e => diagnostic e
   | .indexJSON detail => { code := "index_json", message := detail }
+  | .captureSet =>
+    { code := "capture_set", message := "shard sizes must name exactly the files in weight_map" }
   | .invalidFilename name =>
     ⟨"invalid_filename", s!"expected a sibling .safetensors filename, got {Json.renderString name}",
       shardField name⟩
@@ -156,10 +168,16 @@ private def tensorFields (n : Nat) (t : Tensor) := [
   ("data_offsets", toJson (t.lo, t.hi)), ("file_offsets", toJson (t.fileOffsets n)),
   ("byte_count", toJson t.byteCount), ("http_range", toJson (rangeValue t n))]
 
+private def source (opts : CliOptions) : String :=
+  if !opts.shardSizes.isEmpty then "index_capture"
+  else if opts.index then "index"
+  else if opts.remoteSize.isSome then "capture"
+  else "file"
+
 private def common (opts : CliOptions) (path : String) (ok : Bool) := [
   ("schema", toJson (if opts.index then "lean-safetensors/index-v1" else "lean-safetensors/v1")),
   ("path", toJson path), ("ok", toJson ok),
-  ("source", toJson (if opts.index then "index" else if opts.remoteSize.isSome then "capture" else "file"))]
+  ("source", toJson (source opts))]
 
 private def reject (opts : CliOptions) (path : String) (e : Diagnostic) : IO Bool := do
   if opts.json then
@@ -191,6 +209,13 @@ private def encodeView (v : ByteView) : Json := Json.mkObj [
   ("file_offset", toJson v.pos), ("tensor_byte", toJson v.relative),
   ("first", encodeLocation v.first), ("last", encodeLocation v.last)]
 
+private def fileSummary (r : Inspection) := [
+  ("file_bytes", toJson r.fileBytes), ("header_bytes", toJson r.headerBytes),
+  ("requested_bytes", toJson (8 + r.headerBytes)), ("data_bytes", toJson r.dataBytes),
+  ("tensor_count", toJson r.tensors.length),
+  ("empty_count", toJson (r.tensors.countP (fun t => t.lo == t.hi))),
+  ("scalar_count", toJson (r.tensors.countP (fun t => t.shape.isEmpty)))]
+
 private def report (opts : CliOptions) (path : String) (r : Inspection) : IO Bool := do
   let mut selected : List Tensor := []
   let mut view : Option ByteView := none
@@ -206,14 +231,8 @@ private def report (opts : CliOptions) (path : String) (r : Inspection) : IO Boo
   if let some name := opts.tensor then
     let some t := r.tensors.find? (fun t => t.name == name) | return ← reject opts path (diagnostic (.missing name))
     selected := [t]
-  let empty := r.tensors.countP (fun t => t.lo == t.hi)
-  let scalar := r.tensors.countP (fun t => t.shape.isEmpty)
   if opts.json then
-    let summary := [
-      ("file_bytes", toJson r.fileBytes), ("header_bytes", toJson r.headerBytes),
-      ("requested_bytes", toJson (8 + r.headerBytes)), ("data_bytes", toJson r.dataBytes),
-      ("tensor_count", toJson r.tensors.length), ("empty_count", toJson empty),
-      ("scalar_count", toJson scalar)]
+    let summary := fileSummary r
     let detail := match view with
       | some point => [("byte_lookup", encodeView point)]
       | none => []
@@ -222,7 +241,9 @@ private def report (opts : CliOptions) (path : String) (r : Inspection) : IO Boo
       else []
     IO.println (Json.mkObj (common opts path true ++ summary ++ extra)).compress
   else
-    let mode := if opts.remoteSize.isSome then "capture" else "file"
+    let empty := r.tensors.countP (fun t => t.lo == t.hi)
+    let scalar := r.tensors.countP (fun t => t.shape.isEmpty)
+    let mode := source opts
     IO.println s!"OK {Json.renderString path}  {mode}  tensors={r.tensors.length}  empty={empty}  scalar={scalar}  header={r.headerBytes} B  payload={r.dataBytes} B"
     for t in selected do
       IO.println s!"  {renderTensor r.headerBytes t}"
@@ -254,16 +275,19 @@ private def reportIndex (opts : CliOptions) (path : String) (r : Shards.Bundle) 
         [("tensors", toJson (selected.map fun (s, t) =>
           Json.mkObj (shardField s.filename ++ tensorFields s.file.headerBytes t)))]
       else []
-    IO.println (Json.mkObj (common opts path true ++ summary ++ extra)).compress
+    let captures := if opts.shardSizes.isEmpty then [] else
+      [("shards", toJson (r.shards.map fun s =>
+        Json.mkObj (shardField s.filename ++ fileSummary s.file)))]
+    IO.println (Json.mkObj (common opts path true ++ summary ++ extra ++ captures)).compress
   else
-    IO.println s!"OK {Json.renderString path}  index  shards={r.shards.length}  tensors={r.index.weights.length}  payload={data} B"
+    IO.println s!"OK {Json.renderString path}  {source opts}  shards={r.shards.length}  tensors={r.index.weights.length}  payload={data} B"
     for (s, t) in selected do
       IO.println s!"  {Json.renderString s.filename}  {renderTensor s.file.headerBytes t}"
   return true
 
 private def runOne (opts : CliOptions) (path : String) : IO Bool := do
   if opts.index then
-    match ← Shards.inspectIndex path with
+    match ← Shards.inspectIndex path opts.shardSizes with
     | .ok r => reportIndex opts path r
     | .error e => reject opts path (indexDiagnostic e)
   else

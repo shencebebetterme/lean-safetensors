@@ -69,8 +69,9 @@ class Checkpoint(unittest.TestCase):
             key = next(k for k, file in self.mapping.items() if url.endswith("/" + file))
             raw = json.dumps({key: {"shape": [1], "dtype": "U8", "data_offsets": [0, 1]}}).encode()
             return len(raw).to_bytes(8, "little") + raw, len(raw) + 9
+        raw = index if isinstance(index, bytes) else json.dumps(index).encode()
         with patch.object(hub, "capture", capture), patch.object(
-                hub.urllib.request, "urlopen", return_value=Response(json.dumps(index).encode(), 200)):
+                hub.urllib.request, "urlopen", return_value=Response(raw, 200)):
             return hub.sharded_example(name)
 
     def test_checked_ranges(self):
@@ -79,17 +80,21 @@ class Checkpoint(unittest.TestCase):
         self.assertEqual(report["tensor_count"], 4)
         self.assertEqual(report["selected"]["shard"], self.mapping["x2"])
         self.assertEqual(report["file_bytes"], report["range_body_bytes"] + 4)
+        self.assertEqual(report["source"], "index_capture")
+        self.assertEqual(report["requested_bytes"], report["range_body_bytes"] + report["index_bytes"])
+        self.assertIsNone(self.scan(self.index, None)["selected"])
 
     def test_index(self):
-        with self.assertRaisesRegex(ValueError, "duplicate key"):
-            hub.unique([("x", "a"), ("x", "b")])
-        with self.assertRaisesRegex(ValueError, "missing tensor"):
-            self.scan(self.index, "missing")
-        with self.assertRaisesRegex(ValueError, "total payload"):
-            self.scan({**self.index, "metadata": {"total_size": 5}})
+        self.assertEqual(self.scan(b'{"weight_map":{"x":"a.safetensors","x":"b.safetensors"}}')["code"],
+                         "duplicate_key")
+        self.assertEqual(self.scan(self.index, "missing")["code"], "missing_tensor")
+        self.assertEqual(self.scan({**self.index, "metadata": {"total_size": 5}})["code"], "total_size")
+        with self.assertRaisesRegex(ValueError, "expected total_size"):
+            self.scan({"weight_map": self.mapping})
         self.index["weight_map"]["x2"] = self.mapping["x3"]
-        with self.assertRaisesRegex(ValueError, "weight_map"):
-            self.scan(self.index)
+        self.assertEqual(self.scan(self.index)["code"], "capture_set")
+        self.index["weight_map"]["x3"] = self.mapping["x2"]
+        self.assertEqual(self.scan(self.index)["code"], "wrong_shard")
 
 
 if __name__ == "__main__":

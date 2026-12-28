@@ -59,6 +59,35 @@ class Index(unittest.TestCase):
         self.assertIn("shards=2", invoke("--index", self.path).stdout)
         invoke("--remote-size", "5", "--index", self.path, status=2)
 
+    def test_captures(self):
+        self.path.write_text(json.dumps({"weight_map": self.entries}))
+        a, b = self.first.stat().st_size, self.second.stat().st_size
+        sizes = ["--shard-size", self.b, str(b), "--shard-size", self.a, str(a)]
+        local = json.loads(invoke("--index", "--json", "--list", self.path).stdout)
+
+        def check(status, *flags):
+            row = json.loads(invoke("--index", "--json", "--list", *flags,
+                                    self.path, status=status).stdout)
+            self.assertEqual(row["source"], "index_capture")
+            return row
+
+        self.assertEqual(check(1, *sizes)["code"], "capture_length")
+        self.first.write_bytes(self.first.read_bytes()[:-1])
+        self.second.write_bytes(self.second.read_bytes()[:-2])
+        remote = check(0, *sizes)
+        for k in ("index_bytes", "requested_bytes", "data_bytes", "tensor_count", "tensors"):
+            self.assertEqual(local[k], remote[k])
+        self.assertEqual([r["shard"] for r in remote["shards"]], [self.a, self.b])
+        self.assertEqual([r["file_bytes"] for r in remote["shards"]], [a, b])
+        self.assertEqual(check(1, *sizes[:3])["code"], "capture_set")
+        self.assertEqual(check(1, *sizes, "--shard-size", "extra.safetensors", "8")["code"], "capture_set")
+        self.assertEqual(check(1, *sizes[:-1], str(a-1))["code"], "truncated")
+        self.assertEqual(check(1, *sizes[:-1], str(a+1))["code"], "trailing")
+        for args in [sizes, ["--index", *sizes, *sizes], ["--index", *sizes, self.path],
+                     ["--index", *sizes[:-1], "-1"], ["--index", *sizes[:-1], str(2**64)],
+                     ["--index", "--shard-size", "../invalid.safetensors", "1"]]:
+            invoke(*args, self.path, status=2)
+
     def test_empty(self):
         self.check({"weight_map": {}}, "empty_index")
         self.first.write_bytes(frame({"zero": tensor("F32", [0], [0, 0])}))

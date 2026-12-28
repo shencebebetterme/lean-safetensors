@@ -27,7 +27,7 @@ check=.lake/build/bin/safetensors-check
 - 两个合法分片也可能配上过期索引。`sample/misplaced.index.json` 把 `bias` 指向了第二个文件，检查器会报告实际所在的第一个文件。
 - 截断样本应有 16 字节的数据区，实有 15 字节。重叠样本中 `weight` 从偏移 3 开始，上一个张量在偏移 4 结束。二者都会返回退出码 `1`。
 
-若能访问 Hugging Face，可运行 `python3 examples/hub.py qwen7b --tensor model.layers.0.input_layernorm.weight`，用固定版本的公开模型重现实验中的 HTTP 区间读取。
+若能访问 Hugging Face，可运行 `python3 examples/hub.py qwen7b --tensor model.layers.0.input_layernorm.weight`，用固定版本的公开模型重现实验中的 HTTP 区间读取。脚本把原始索引和四份头部一并交给 Lean，通过四个 `--shard-size` 参数提供远端长度。Lean 检查布局、每个张量所在的分片和声明的载荷总长。
 
 ## 验证内容
 

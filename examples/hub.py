@@ -69,30 +69,25 @@ def capture(url, fetch=byte_range):
     return prefix + header, size
 
 
-def inspect(url, tensor=None, *, list_all=False):
+def run_check(path, options, tensor):
+    cmd = [CHECKER, "--json", *options]
+    if tensor is not None:
+        cmd.extend(["--tensor", tensor])
+    p = subprocess.run([*cmd, path], text=True, capture_output=True, timeout=60)
+    if p.returncode not in (0, 1):
+        raise RuntimeError(f"checker failed ({p.returncode}): {p.stderr[:300]}")
+    return json.loads(p.stdout)
+
+
+def inspect(url, tensor=None):
     data, size = capture(url)
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "header.bin"
         path.write_bytes(data)
-        cmd = [CHECKER, "--json", "--remote-size", str(size)]
-        if list_all:
-            cmd.append("--list")
-        elif tensor is not None:
-            cmd.extend(["--tensor", tensor])
-        p = subprocess.run([*cmd, path], text=True, capture_output=True, timeout=60)
-        if p.returncode not in (0, 1):
-            raise RuntimeError(f"checker failed ({p.returncode}): {p.stderr[:300]}")
-        report = json.loads(p.stdout)
+        report = run_check(path, ["--remote-size", str(size)], tensor)
     report["path"] = url
     report["range_body_bytes"] = len(data)
     return report
-
-
-def unique(entries):
-    table = dict(entries)
-    if len(table) != len(entries):
-        raise ValueError("duplicate key in index")
-    return table
 
 
 def sharded_example(tensor=None):
@@ -103,36 +98,34 @@ def sharded_example(tensor=None):
         payload = response.read(1_000_001)
         if response.status != 200 or len(payload) > 1_000_000:
             raise ValueError("unexpected response for the pinned index")
-    index = json.loads(payload, object_pairs_hook=unique)
-    shards = []
-    ownership = {}
-    selected = None
-    for i in range(1, 5):
-        name = f"model-{i:05d}-of-00004.safetensors"
-        result = inspect(url_for(repo, rev, name), list_all=True)
-        if not result["ok"]:
-            return result
-        for t in result.pop("tensors"):
-            key = t["name"]
-            if key in ownership:
-                raise ValueError(f"duplicate tensor {key!r} in {ownership[key]} and {name}")
-            ownership[key] = name
-            if key == tensor:
-                selected = dict(t, shard=name)
-        shards.append(result)
-    if not isinstance(index, dict) or ownership != index.get("weight_map"):
-        raise ValueError("the shard headers disagree with weight_map")
-    total = sum(s["data_bytes"] for s in shards)
-    if index.get("metadata") != {"total_size": total}:
-        raise ValueError("the pinned index metadata disagrees with total payload size")
-    if tensor is not None and selected is None:
-        raise ValueError(f"missing tensor {tensor!r}")
-    return {
-        "ok": True, "index": index_url, "index_bytes": len(payload),
-        "range_body_bytes": sum(s["range_body_bytes"] for s in shards),
-        "file_bytes": sum(s["file_bytes"] for s in shards), "data_bytes": total,
-        "tensor_count": len(ownership), "selected": selected, "shards": shards,
-    }
+    # The index is decoded once, by the Lean checker. Construct the four
+    # allowed paths independently so even an invalid index cannot redirect I/O.
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        path = folder / "model.safetensors.index.json"
+        path.write_bytes(payload)
+        options = ["--index"]
+        ranges = {}
+        for i in range(1, 5):
+            name = f"model-{i:05d}-of-00004.safetensors"
+            data, size = capture(url_for(repo, rev, name))
+            (folder / name).write_bytes(data)
+            options.extend(["--shard-size", name, str(size)])
+            ranges[name] = len(data)
+        result = run_check(path, options, tensor)
+    result["path"] = result["index"] = index_url
+    result["range_body_bytes"] = sum(ranges.values())
+    if result["ok"]:
+        if result["declared_size"] is None:
+            raise ValueError("expected total_size for this pinned checkpoint")
+        result["selected"] = result.pop("tensors", [None])[0]
+        result["file_bytes"] = sum(r["file_bytes"] for r in result["shards"])
+        for row in result["shards"]:
+            row["path"] = url_for(repo, rev, row["shard"])
+            row["range_body_bytes"] = ranges[row["shard"]]
+        if result["requested_bytes"] != len(payload) + result["range_body_bytes"]:
+            raise ValueError("requested and captured metadata lengths differ")
+    return result
 
 
 def main():
