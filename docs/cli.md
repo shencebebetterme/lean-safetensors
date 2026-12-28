@@ -1,6 +1,6 @@
 # Command-line contract
 
-[README](../README.md) · [Verification and evidence](validation.md)
+[README](../README.md) · [Verification and evidence](validation.md) · [awq-check observations](awq.md#observation-format) · [awq-check --matrix](layer.md#check-a-complete-exported-projection)
 
 ```text
 safetensors-check [--json] [--list | --tensor NAME [--rows START COUNT] | --byte OFFSET] [--remote-size BYTES | --index [--shard-size FILE BYTES]...] [--] FILE...

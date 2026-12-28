@@ -1,10 +1,41 @@
 # lean-safetensors
 
-[中文说明](README.zh-CN.md) · [Public checkpoints](docs/hub.md) · [Sharded models](docs/shards.md) · [Verification and evidence](docs/validation.md) · [CLI contract](docs/cli.md)
+[中文说明](README.zh-CN.md) · [Qwen decoder experiment](docs/layer.md) · [AWQ conversion](docs/awq.md) · [Header checks](#check-a-checkpoint-before-loading-its-weights) · [Verification](docs/validation.md) · [CLI](docs/cli.md)
 
-**Check a checkpoint before loading its weights.** Give the Lean executable a local Safetensors file or a captured header and the full object size. It detects overlapping ranges, gaps, invalid shapes and incomplete downloads. It can plan an HTTP byte range for one tensor or a few rows, and trace a file offset back to the affected elements.
+**Check the bytes an inference engine will actually use.** `safetensors-check` verifies file layout and plans minimal reads from a checkpoint. `awq-check` compares selected 4-bit AWQ values with the packed buffers of an ONNX Runtime export. Both native executables use Lean 4 and the standard library.
 
-A [field check on Qwen2.5-7B-Instruct](docs/shards.md) matched **339 weights across four shards**. It used **66,616 bytes** of index, prefixes and headers plus the reported lengths of 15.23 GB of files. No model weights, GPU or tensor runtime were needed. The checker verifies layout and ownership. It cannot detect changed weight values.
+## A valid graph can still get the query wrong
+
+On [Qwen2.5-7B-Instruct-AWQ](docs/layer.md), we deliberately skipped a channel permutation in the query projection. Both graphs loaded and ran. On the four tokens of `Lean verifies AI.`, the first token’s query at output 509 changed from **+20.922 to −19.770**. A test of just the first token’s final hidden vector would have passed. Every component at the three later positions changed.
+
+![The last token's attention to itself in head 4 rose from 2.26% to 84.51% when only Q packing changed.](docs/qwen-layer.svg)
+
+The [complete first-layer run](docs/layer.md) uses real embeddings, RMSNorm, rotary positions, grouped-query attention and an MLP. The native Lean checker accepted **233,046,016 coefficients** across seven correctly converted projections and rejected the control before inference. Lean and Nanoda separately replayed the sign flip for one measured 3,584-term query including bias. The two recorded CPU values are each within 10⁻⁴ of their own exact result. The rest of this layer is tested numerically against [NumPy](docs/qwen-layer.json) and the [Transformers Qwen2DecoderLayer](docs/qwen-transformers.json).
+
+With [Elan](https://github.com/leanprover/elan) and Python 3.11–3.13, choose a [small group experiment](docs/awq.md) or a [complete layer](docs/layer.md). Both optional runs download real [Apache-licensed Qwen weights](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-AWQ/blob/b25037543e9394b818fdfca67ab2a00ecc7dd641/LICENSE). The output folders include original and repacked weight data. The [standard-library demo](#run-the-demo) uses synthetic files.
+
+```sh
+lake build
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install --only-binary=:all: -r tests/requirements.txt
+
+# 384,207 response bytes. One complete 128 × 3,584 input group.
+python3 examples/awq.py qwen7b --output awq-run
+.lake/build/bin/awq-check awq-run/observations.safetensors
+
+# 128,304,428 response bytes. Four real token rows and all 26 layer tensors.
+python3 examples/awq_layer.py qwen7b --output awq-layer
+.lake/build/bin/awq-check --matrix awq-layer/q_proj.safetensors
+```
+
+Already have an exporter? [Check a complete packed projection](docs/layer.md#check-a-complete-exported-projection) or [compare one group](docs/awq.md#check-your-own-export) from a local single-file or sharded checkpoint. These commands inspect supplied ONNX initializers without executing the candidate graph. The layer experiment uses F32 activations on CPU. It establishes no quality or throughput claim for a full language model.
+
+## Check a checkpoint before loading its weights
+
+Give `safetensors-check` a local Safetensors file or a captured header and the full object size. It detects overlapping ranges, gaps, invalid shapes and incomplete downloads. It can plan an HTTP byte range for one tensor or a few rows, and trace a file offset back to the affected elements.
+
+A [field check on Qwen2.5-7B-Instruct](docs/shards.md) matched **339 weights across four shards**. It used **66,616 bytes** of index, prefixes and headers plus the reported lengths of 15.23 GB of files. No model weights, GPU or tensor runtime were needed. The header-only checker verifies layout and ownership. It cannot detect changed weight values.
 
 [Save the metadata once](docs/hub.md#check-once-online-and-replay-offline) with `--save-headers qwen.headers.json`. Use `--from-headers qwen.headers.json` to replay the full layout and plan new ranges without a network connection.
 
@@ -14,7 +45,7 @@ A [field check on Qwen2.5-7B-Instruct](docs/shards.md) matched **339 weights acr
 
 ## Run the demo
 
-With [Elan](https://github.com/leanprover/elan) installed, Lake selects Lean 4.35.0. The project has no external Lake dependencies. Only the demo and tests use Python.
+With [Elan](https://github.com/leanprover/elan) installed, Lake selects Lean 4.35.0. The project has no external Lake dependencies. The adapters, examples and tests use Python.
 
 ```sh
 lake build
@@ -63,7 +94,7 @@ The JSON mode emits one result per file. A rejected file or a missing tensor mak
 
 ## What Lean proves
 
-The executable calls the same `validate` function that occurs in this theorem.
+The layout executable calls the same `validate` function that occurs in this theorem.
 
 ```lean
 theorem validate_iff (xs : List Tensor) (dataBytes : Nat) :
@@ -81,9 +112,12 @@ The checker sorts by both offsets and scans once. The specification quantifies o
 | Can I use a range with an inclusive end? | [`Inspection.absolute_range`](SafeTensors/File.lean) and [`no_range_iff_empty`](SafeTensors/Access.lean) |
 | Which bytes are necessary and sufficient to load specific rows? | [`Inspection.row_range`, `row_byte_iff` and `Shards.row_owners`](SafeTensors/Rows.lean) |
 | Are all weights in the shards named by the index, with no duplicates or extras? | [`Shards.validateIndex_iff`, `declared_iff_present` and `total_size`](SafeTensors/Index.lean) |
+| Does a complete AWQ conversion preserve exact dot products? | [`Matrix.projection` and `Matrix.zero_pair`](SafeTensors/AWQMatrix.lean) |
+| Which mistakes can tests of selected columns miss? | [`universal_columns`, `harmless_iff` and `errors_bound`](SafeTensors/AWQOrder.lean) |
+| How close are two CPU results to their exact query projections? | [Recorded input bits and exact sums](SafeTensors/AWQActivation.lean) and the [concrete certificate](docs/layer.md#which-results-have-proofs) |
 | Can I reconstruct framed bytes and packed tensor slices? | [Framing round trips](SafeTensors/Frame.lean) and [payload round trips](SafeTensors/Payload.lean) |
 
-**Scope.** The layout proof begins with decoded descriptors. JSON decoding, I/O, native compilation and correspondence with upstream Rust are tested assumptions. The checker accepts all 22 dtype tags of the [0.8.0 reference reader](https://github.com/safetensors/safetensors/blob/v0.8.0/safetensors/src/tensor.rs) and enforces a [strict JSON profile](docs/validation.md). It cannot detect changed tensor values, prove authenticity or validate a model's expected architecture.
+**Scope.** The layout proof begins with decoded descriptors. JSON decoding, I/O, native compilation and correspondence with upstream Rust are tested assumptions. The checker accepts all 22 dtype tags of the [0.8.0 reference reader](https://github.com/safetensors/safetensors/blob/v0.8.0/safetensors/src/tensor.rs) and enforces a [strict JSON profile](docs/validation.md). This header-only path cannot detect changed tensor values, prove authenticity or validate a model's expected architecture.
 
 ## Reproduce the evidence
 
@@ -93,7 +127,7 @@ scripts/check.sh                  # also run CLI tests and demo with standard Py
 python3 -m venv .venv             # Python 3.11+ for the pinned numerical dependency
 . .venv/bin/activate
 python3 -m pip install -r tests/requirements.txt
-scripts/check.sh --all            # include comparison to the Rust-backed Python package
+scripts/check.sh --all            # Rust comparisons, AWQ probes and a synthetic decoder
 python3 scripts/replay.py         # independent Nanoda proof replay
 python3 tests/hub.py              # offline range and pinned example tests
 python3 scripts/io_probe.py       # optional Linux read-volume measurement with strace

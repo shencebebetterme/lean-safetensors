@@ -89,3 +89,16 @@ The same test writes 25 arrays using the official NumPy serializer. For 280 in-b
 | 64 GiB | 16,384 | 1,572,848 | 1,572,864 |
 
 This sample used Linux 5.14 on x86-64 and strace 5.18. The standard library buffers reads, so the OS can return part of a final block beyond the requested header. The table measures process reads without estimating physical storage traffic or throughput. Decimal offsets can make the header larger for bigger files. No memory allocation depends on the logical payload length.
+
+## AWQ proof and runtime checks
+
+The [single-group](awq.md) and [decoder-layer](layer.md) experiments are separate from the header-only layout checker. They consume selected numerical data. Quantization conventions are extra inputs to the formal model. Checksums, native execution and the Python adapters bind the measurements to the intended checkpoint outside the Lean kernel.
+
+`scripts/check.sh --all` exercises the following synthetic cases without downloading a model.
+
+- [Group conversion](../tests/awq.py) checks all 256 byte patterns and both endpoints of positive normal F16, mutates each of the 13 fields and flips an otherwise unused padding bit. A full-width, two-shard synthetic projection is written by Rust. The experiment compares the selected source rows with Rust slices, executes two CPU graphs and kernel-checks the generated 128 × 8 certificate, including negative address and scale tests.
+- [Exporter comparisons](../tests/awq_group.py) and [complete projections](../tests/awq_matrix.py) cover single-file and three-shard source layouts, inconsistent source and target selections, mutations of all three packed parameters, ambiguous node bindings and external data rejection.
+- [Decoder validation](../tests/qwen_layer.py) runs a small seven-projection graph against a separately implemented binary64 reference. It mutates every source and target field in a matrix witness, including the two halves of the zero-point bytes. A second synthetic fixture certifies a 3,584-term result of +29 vs −27 and proves that changing the first observation to +30 violates the tolerance even though its sign stays positive.
+- [Lean examples](../tests/AWQ.lean) check signed I32 boundaries, exact widening, signed zero, subnormals, infinities, NaNs, permutation cycles and inconsistencies between two records of one shared zero-point byte.
+
+The [checked-in layer report](qwen-layer.json) contains scalar measurements and digests from the pinned public release. Running the [full reproduction commands](layer.md#reproduce-the-cpu-run) separately obtains the actual bytes and regenerates the proofs. The accompanying [Transformers report](qwen-transformers.json) was obtained in the separate CPU environment described there.

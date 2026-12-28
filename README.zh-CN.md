@@ -1,6 +1,37 @@
 # lean-safetensors
 
-[English](README.md) · [真实模型实验](docs/hub.md) · [多分片检查](docs/shards.md) · [验证范围和可复现实验](docs/validation.md) · [命令行接口](docs/cli.md)
+[English](README.md) · [Qwen 完整首层实验](docs/layer.zh-CN.md) · [AWQ 转换验证](docs/awq.zh-CN.md) · [头部检查](#读取权重前核对文件布局) · [验证范围](docs/validation.md) · [命令行接口](docs/cli.md)
+
+**从模型文件的字节偏移，一直核对到推理引擎使用的量化参数。** `safetensors-check` 检查文件布局并计算最小读取区间。`awq-check` 对照源文件中的 4 位 AWQ 权重与 ONNX Runtime 导出的打包参数。两个原生检查器都用 Lean 4 和标准库实现。
+
+## 两个图都能运行，查询分量却翻转了符号
+
+在 [Qwen2.5-7B-Instruct-AWQ 完整首层实验](docs/layer.zh-CN.md)中，我们故意在转换查询投影时漏掉一次通道置换。两个图都能加载和运行。输入 `Lean verifies AI.` 后，第一个词元的 509 号查询分量从 **+20.922 变成 −19.770**。若只检查首词元最终的隐藏向量，测试会通过。后三个位置的全部 10,752 个隐藏分量都发生了变化。
+
+![只改变查询投影的打包顺序后，在编号 4 的头上，最后一个词元对自身的注意力从 2.26% 升至 84.51%。](docs/qwen-layer.svg)
+
+实验使用真实词嵌入、RMSNorm、旋转位置编码、分组查询注意力与 MLP。原生 Lean 逐项核对七个投影的 **233,046,016 个系数**，并在推理前拒绝了错误的转换。对一个实测查询分量，Lean 与 Nanoda 另行复核了包含 3,584 个乘积和偏置的符号翻转证书。两个 CPU 观测值分别与各自的精确结果相差小于 10⁻⁴。其余运算使用 [NumPy](docs/qwen-layer.json) 和 [Transformers 的 Qwen2DecoderLayer](docs/qwen-transformers.json) 做数值对照。
+
+使用 [Elan](https://github.com/leanprover/elan) 和 Python 3.11 至 3.13，可选[小规模单组实验](docs/awq.zh-CN.md)或[完整首层实验](docs/layer.zh-CN.md)。两者会下载真实的 [Apache 2.0 许可模型权重](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-AWQ/blob/b25037543e9394b818fdfca67ab2a00ecc7dd641/LICENSE)，输出目录包含原始和重排后的权重。[一分钟演示](#一分钟演示)仅用本地合成文件。
+
+```sh
+lake build
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install --only-binary=:all: -r tests/requirements.txt
+
+# 384,207 字节响应体，覆盖 128 × 3,584 个系数。
+python3 examples/awq.py qwen7b --output awq-run
+.lake/build/bin/awq-check awq-run/observations.safetensors
+
+# 128,304,428 字节响应体，覆盖 4 行真实词嵌入和首层全部 26 个张量。
+python3 examples/awq_layer.py qwen7b --output awq-layer
+.lake/build/bin/awq-check --matrix awq-layer/q_proj.safetensors
+```
+
+已有模型导出流程时，可以选取本地单文件或分片模型中的[完整矩阵](docs/layer.zh-CN.md#检查完整矩阵)或[单组输入](docs/awq.zh-CN.md#检查自己的导出文件)，核对 ONNX 图内的参数，无需执行候选图。首层实验使用 CPU 和 F32 激活，结论不涵盖完整语言模型的生成质量或吞吐量。
+
+## 读取权重前核对文件布局
 
 在模型入库、下载完成或推理启动前，先检查权重文件的物理布局。程序读取长度前缀和 JSON 头部，结合文件大小检查张量是否互相重叠、是否有空洞、形状与字节数是否一致。指定张量名，还可以直接得到 HTTP Range 请求所需的字节区间。
 
@@ -56,7 +87,7 @@ F4、F6 可能让相邻行共用一个字节。例如上面的 `packed` 样本�
 
 [分片索引证明](SafeTensors/Index.lean) 说明，索引和已检查分片中的张量名分别唯一，名称与分片的对应关系双向成立。如果索引声明了数据区总大小，它恰好等于所有张量范围长度的总和。
 
-[多维索引证明](SafeTensors/Access.lean) 覆盖行优先存储和 F4、F6 等跨字节访问。[文件封装](SafeTensors/Frame.lean) 与[张量数据分片](SafeTensors/Payload.lean) 分别证明编码和解码往返。JSON 解析、文件系统、编译器和 Rust 上游实现属于测试与假设范围。检查器不读取张量数值，无法判断权重内容是否被替换。
+[多维索引证明](SafeTensors/Access.lean) 覆盖行优先存储和 F4、F6 等跨字节访问。[文件封装](SafeTensors/Frame.lean) 与[张量数据分片](SafeTensors/Payload.lean) 分别证明编码和解码往返。JSON 解析、文件系统、编译器和 Rust 上游实现属于测试与假设范围。只读头部的检查路径不读取张量数值，无法判断权重内容是否被替换。
 
 ```sh
 scripts/check.sh

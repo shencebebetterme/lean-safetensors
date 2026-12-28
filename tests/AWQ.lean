@@ -71,3 +71,14 @@ example : Activation.close demoProbe.actual (demoProbe.converted false) := by
 
 example : ({probeBatch with terms := List.replicate 64 {probeRow with naive := 14}}).check 0 5 =
     false := by decide +kernel
+
+-- Both group records refer to the same zero byte. Changing the unused
+-- half in just one record cannot change a dot product but invalidates
+-- the physical trace, so the shared-byte check must fail.
+private def pairProbe : Activation.Probe :=
+  { demoProbe with batches := List.replicate 2 {probeBatch with zeros := 255} }
+private def inconsistent : Activation.Probe :=
+  { pairProbe with batches := [probeBatch, {probeBatch with zeros := 255}] }
+
+example : pairProbe.check = true ∧ inconsistent.check = false ∧
+    inconsistent.converted false = pairProbe.converted false := by decide +kernel

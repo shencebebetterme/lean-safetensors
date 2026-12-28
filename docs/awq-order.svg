@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1056" height="376" viewBox="0 0 1056 376" role="img" aria-labelledby="title desc">
+<title id="title">Qwen AWQ output differences measured on CPU</title>
+<desc id="desc">The incorrect graph changes 599 of 1024 values here. Output 509 flips sign for input 205.</desc>
+<rect x="0" y="0" width="1056" height="376" rx="16" fill="#F4F7F6"/>
+<text x="28" y="34" font-size="14" fill="#09675D" font-weight="700" text-anchor="start" font-family="DejaVu Sans Mono,monospace">QWEN2.5-7B-INSTRUCT-AWQ   /   LAYER 0   /   QUERY PROJECTION</text>
+<text x="28" y="70" font-size="24" fill="#112F32" font-weight="700" text-anchor="start" font-family="DejaVu Sans,Arial,sans-serif">Skipping AWQ order changes 309,780 of 458,752 coefficients</text>
+<text x="28" y="104" font-size="15" fill="#466267" font-weight="400" text-anchor="start" font-family="DejaVu Sans,Arial,sans-serif">Output channels 504–511     ·     One-hot inputs 128–255</text>
+<text x="62" y="133" font-size="13" fill="#466267" font-weight="600" text-anchor="end" font-family="DejaVu Sans Mono,monospace">504</text>
+<rect x="74" y="120" width="640" height="17" rx="0" fill="#8AC4B8"/>
+<text x="62" y="153" font-size="13" fill="#466267" font-weight="600" text-anchor="end" font-family="DejaVu Sans Mono,monospace">505</text>
+<rect x="74" y="140" width="640" height="17" rx="0" fill="#8AC4B8"/>
+<path fill="#B14122" d="M74 140h50v17h-50ZM129 140h50v17h-50ZM184 140h20v17h-20ZM214 140h60v17h-60ZM279 140h20v17h-20ZM304 140h85v17h-85ZM394 140h30v17h-30ZM429 140h185v17h-185ZM619 140h80v17h-80ZM704 140h10v17h-10Z"/>
+<text x="62" y="173" font-size="13" fill="#466267" font-weight="600" text-anchor="end" font-family="DejaVu Sans Mono,monospace">506</text>
+<rect x="74" y="160" width="640" height="17" rx="0" fill="#8AC4B8"/>
+<path fill="#B14122" d="M74 160h50v17h-50ZM129 160h75v17h-75ZM214 160h55v17h-55ZM279 160h110v17h-110ZM394 160h125v17h-125ZM524 160h65v17h-65ZM594 160h20v17h-20ZM619 160h90v17h-90Z"/>
+<text x="62" y="193" font-size="13" fill="#466267" font-weight="600" text-anchor="end" font-family="DejaVu Sans Mono,monospace">507</text>
+<rect x="74" y="180" width="640" height="17" rx="0" fill="#8AC4B8"/>
+<path fill="#B14122" d="M74 180h45v17h-45ZM129 180h10v17h-10ZM144 180h35v17h-35ZM184 180h15v17h-15ZM204 180h45v17h-45ZM254 180h55v17h-55ZM314 180h45v17h-45ZM364 180h15v17h-15ZM384 180h80v17h-80ZM469 180h50v17h-50ZM524 180h45v17h-45ZM574 180h75v17h-75ZM654 180h20v17h-20ZM679 180h10v17h-10ZM694 180h10v17h-10Z"/>
+<text x="62" y="213" font-size="13" fill="#466267" font-weight="600" text-anchor="end" font-family="DejaVu Sans Mono,monospace">508</text>
+<rect x="74" y="200" width="640" height="17" rx="0" fill="#8AC4B8"/>
+<path fill="#B14122" d="M74 200h5v17h-5ZM84 200h15v17h-15ZM114 200h5v17h-5ZM129 200h30v17h-30ZM169 200h5v17h-5ZM179 200h5v17h-5ZM189 200h10v17h-10ZM229 200h25v17h-25ZM259 200h5v17h-5ZM269 200h5v17h-5ZM279 200h5v17h-5ZM289 200h5v17h-5ZM299 200h10v17h-10ZM314 200h5v17h-5ZM329 200h10v17h-10ZM359 200h5v17h-5ZM369 200h5v17h-5ZM384 200h5v17h-5ZM404 200h5v17h-5ZM414 200h5v17h-5ZM424 200h10v17h-10ZM449 200h5v17h-5ZM499 200h5v17h-5ZM509 200h15v17h-15ZM559 200h5v17h-5ZM569 200h25v17h-25ZM619 200h5v17h-5ZM629 200h5v17h-5ZM639 200h15v17h-15ZM659 200h5v17h-5ZM669 200h5v17h-5ZM679 200h10v17h-10ZM699 200h5v17h-5ZM709 200h5v17h-5Z"/>
+<text x="62" y="233" font-size="13" fill="#466267" font-weight="600" text-anchor="end" font-family="DejaVu Sans Mono,monospace">509</text>
+<rect x="74" y="220" width="640" height="17" rx="0" fill="#8AC4B8"/>
+<path fill="#B14122" d="M74 220h45v17h-45ZM124 220h30v17h-30ZM164 220h10v17h-10ZM179 220h90v17h-90ZM274 220h35v17h-35ZM314 220h45v17h-45ZM364 220h100v17h-100ZM469 220h20v17h-20ZM494 220h75v17h-75ZM574 220h115v17h-115ZM694 220h20v17h-20Z"/>
+<text x="62" y="253" font-size="13" fill="#466267" font-weight="600" text-anchor="end" font-family="DejaVu Sans Mono,monospace">510</text>
+<rect x="74" y="240" width="640" height="17" rx="0" fill="#8AC4B8"/>
+<path fill="#B14122" d="M79 240h5v17h-5ZM94 240h5v17h-5ZM104 240h15v17h-15ZM124 240h5v17h-5ZM134 240h30v17h-30ZM169 240h15v17h-15ZM194 240h10v17h-10ZM214 240h5v17h-5ZM224 240h5v17h-5ZM234 240h5v17h-5ZM244 240h10v17h-10ZM259 240h35v17h-35ZM314 240h5v17h-5ZM324 240h5v17h-5ZM334 240h10v17h-10ZM349 240h10v17h-10ZM369 240h5v17h-5ZM379 240h30v17h-30ZM414 240h10v17h-10ZM429 240h20v17h-20ZM469 240h5v17h-5ZM479 240h5v17h-5ZM489 240h5v17h-5ZM514 240h30v17h-30ZM549 240h5v17h-5ZM574 240h5v17h-5ZM584 240h20v17h-20ZM609 240h5v17h-5ZM619 240h10v17h-10ZM634 240h10v17h-10ZM649 240h5v17h-5ZM664 240h5v17h-5ZM674 240h15v17h-15ZM694 240h20v17h-20Z"/>
+<text x="62" y="273" font-size="13" fill="#466267" font-weight="600" text-anchor="end" font-family="DejaVu Sans Mono,monospace">511</text>
+<rect x="74" y="260" width="640" height="17" rx="0" fill="#8AC4B8"/>
+<text x="76" y="299" font-size="13" fill="#466267" font-weight="400" text-anchor="middle" font-family="DejaVu Sans Mono,monospace">128</text>
+<text x="236" y="299" font-size="13" fill="#466267" font-weight="400" text-anchor="middle" font-family="DejaVu Sans Mono,monospace">160</text>
+<text x="396" y="299" font-size="13" fill="#466267" font-weight="400" text-anchor="middle" font-family="DejaVu Sans Mono,monospace">192</text>
+<text x="556" y="299" font-size="13" fill="#466267" font-weight="400" text-anchor="middle" font-family="DejaVu Sans Mono,monospace">224</text>
+<text x="711" y="299" font-size="13" fill="#466267" font-weight="400" text-anchor="middle" font-family="DejaVu Sans Mono,monospace">255</text>
+<circle cx="461.5" cy="228.5" r="7" fill="none" stroke="#fff" stroke-width="3"/>
+<circle cx="461.5" cy="228.5" r="9" fill="none" stroke="#112F32" stroke-width="2"/>
+<rect x="28" y="331" width="16" height="16" rx="3" fill="#8AC4B8"/>
+<text x="52" y="345" font-size="14" fill="#112F32" font-weight="400" text-anchor="start" font-family="DejaVu Sans,Arial,sans-serif">Same bits</text>
+<rect x="150" y="331" width="16" height="16" rx="3" fill="#B14122"/>
+<text x="174" y="345" font-size="14" fill="#112F32" font-weight="400" text-anchor="start" font-family="DejaVu Sans,Arial,sans-serif">Different bits</text>
+<text x="714" y="345" font-size="15" fill="#112F32" font-weight="700" text-anchor="end" font-family="DejaVu Sans,Arial,sans-serif">599 / 1,024 changed in this tile</text>
+<rect x="744" y="90" width="284" height="266" rx="12" fill="#FFFFFF"/>
+<text x="763" y="120" font-size="15" fill="#112F32" font-weight="700" text-anchor="start" font-family="DejaVu Sans Mono,monospace">INPUT 205    OUTPUT 509</text>
+<text x="763" y="153" font-size="15" fill="#09675D" font-weight="700" text-anchor="start" font-family="DejaVu Sans,Arial,sans-serif">AWQ slot 6</text>
+<text x="763" y="185" font-size="23" fill="#09675D" font-weight="700" text-anchor="start" font-family="DejaVu Sans Mono,monospace">-0.28076171875</text>
+<text x="763" y="209" font-size="15" fill="#466267" font-weight="400" text-anchor="start" font-family="DejaVu Sans Mono,monospace">0xbe8fc000</text>
+<text x="763" y="254" font-size="15" fill="#B14122" font-weight="700" text-anchor="start" font-family="DejaVu Sans,Arial,sans-serif">Sequential slot 5</text>
+<text x="763" y="286" font-size="23" fill="#B14122" font-weight="700" text-anchor="start" font-family="DejaVu Sans Mono,monospace">+0.28076171875</text>
+<text x="763" y="310" font-size="15" fill="#466267" font-weight="400" text-anchor="start" font-family="DejaVu Sans Mono,monospace">0x3e8fc000</text>
+</svg>

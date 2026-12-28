@@ -9,6 +9,8 @@ import onnx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples"))
 import awq_layer
+import certify
+import qwen_cert as proof
 import qwen_data as data
 import qwen_ort as runtime
 import qwen_reference as reference
@@ -83,6 +85,33 @@ class Decoder(unittest.TestCase):
             changed.view(np.uint8).flat[-1] ^= 1
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "mismatch"):
                 runtime.verify(dict(t, **{key: changed}), name, packed)
+
+    def test_complete_query_certificate(self):
+        # Known dyadic result, independent of NumPy dot and CPU reduction order.
+        # The selected column has 3584 copies of (+8 or -8) * 2^-10 plus bias 1.
+        name, n = data.QUERY, 512
+        tensors = {name + ".qweight": np.full((3584, n // 8), 0x0F000000, np.int32),
+                   name + ".qzeros": np.full((28, n // 8), 0x07800000, np.int32),
+                   name + ".scales": np.full((28, n), 2**-10, np.float16),
+                   name + ".bias": np.ones(n, np.float16)}
+        x = np.ones((1, 3584), np.float32)
+        bias = tensors[name + ".bias"].astype(np.float32)
+        layer = data.Layer(None, {}, tensors, {}, x, [])
+        good, bad = ({"input_norm": x, "q": np.full((1, n), y, np.float32)} for y in (29, -27))
+        source, point = proof.query(layer, good, bad, runtime.convert(tensors, name),
+                                    runtime.convert(tensors, name, sequential=True), bias)
+        self.assertEqual((point["correct_abs_error"], point["naive_abs_error"]), (0, 0))
+        # Reporting +30 instead would preserve the sign claim but break the error bound.
+        source += """
+namespace MeasuredQuery
+theorem changed_value : ¬ close 0x41f00000 (probe.converted false) := by
+  rw [transport, correct_dot]
+  decide +kernel
+end MeasuredQuery
+"""
+        roots = proof.DOT_ROOTS + ["MeasuredQuery.changed_value"]
+        count = certify.verify({"MeasuredQuery": source}, roots)
+        self.assertGreater(count, len(roots))
 
     def test_capture_limits(self):
         for name in data.PIN:

@@ -75,6 +75,7 @@ open Lean SafeTensors
 #print axioms AWQ.Matrix.projection
 #print axioms AWQ.Matrix.flat_index
 #print axioms AWQ.Activation.Batch.preserved
+#print axioms AWQ.Activation.Probe.shared_zeros
 #print axioms AWQ.Activation.Probe.preserved
 
 -- Audit all theorems in every imported project module, including private
