@@ -1,21 +1,23 @@
-import SafeTensors.File
+import SafeTensors.IndexReader
 import Lean.Data.Json
 
 open Lean SafeTensors
 
 private def usage :=
-  "Usage: safetensors-check [--json] [--list | --tensor NAME] [--remote-size BYTES] [--] FILE...\n\n" ++
+  "Usage: safetensors-check [--json] [--list | --tensor NAME] [--remote-size BYTES | --index] [--] FILE...\n\n" ++
   "Read the 8-byte prefix and JSON header, then check tensor extents against the file size.\n" ++
   "  --json               Print one JSON object per file, including errors.\n" ++
   "  --list               Include tensors in physical order and inclusive HTTP ranges.\n" ++
   "  --tensor NAME        Report one named tensor after checking the full layout.\n" ++
   "  --remote-size BYTES  Validate one prefix+header capture against the full object size.\n" ++
+  "  --index              Check a local weight_map and every referenced sibling shard.\n" ++
   "  --                   Treat all remaining arguments as paths.\n" ++
   "Exit status: 0 all valid, 1 file or lookup error, 2 usage error."
 
 private structure CliOptions where
   json : Bool := false
   list : Bool := false
+  index : Bool := false
   tensor : Option String := none
   remoteSize : Option Nat := none
   paths : Array String := #[]
@@ -24,6 +26,7 @@ private def parseArgs (opts : CliOptions) : List String → Except String CliOpt
   | [] => .ok opts
   | "--" :: rest => .ok { opts with paths := opts.paths ++ rest.toArray }
   | "--json" :: rest => parseArgs { opts with json := true } rest
+  | "--index" :: rest => parseArgs { opts with index := true } rest
   | "--list" :: rest => parseArgs { opts with list := true } rest
   | "--tensor" :: name :: rest =>
     if opts.tensor.isSome then .error "only one --tensor may be specified"
@@ -41,6 +44,7 @@ private def options (args : List String) : Except String CliOptions := do
   let opts ← parseArgs {} args
   if opts.paths.isEmpty then throw "missing file"
   if opts.list && opts.tensor.isSome then throw "choose --list or --tensor NAME"
+  if opts.index && opts.remoteSize.isSome then throw "--index expects local files"
   if opts.remoteSize.isSome && opts.paths.size != 1 then
     throw "--remote-size expects one prefix+header capture"
   return opts
@@ -96,20 +100,58 @@ private def diagnostic : Failure → Diagnostic
   | .missing name =>
     ⟨"missing_tensor", s!"no tensor named {Json.renderString name}", named name⟩
 
+private def shardField (name : String) := [("shard", toJson name)]
+
+private def mapDiagnostic : Shards.Issue → Diagnostic
+  | .empty => { code := "empty_index", message := "the weight_map names no tensors" }
+  | .duplicateKey name =>
+    ⟨"duplicate_key", s!"duplicate index key {Json.renderString name}", named name⟩
+  | .duplicateTensor name first second =>
+    ⟨"duplicate_tensor",
+      s!"{Json.renderString name} occurs in {Json.renderString first} and {Json.renderString second}",
+      named name ++ [("shards", toJson [first, second])]⟩
+  | .missing name file =>
+    ⟨"missing_weight", s!"{Json.renderString name} is missing from {Json.renderString file}",
+      named name ++ shardField file⟩
+  | .unexpected name file =>
+    ⟨"unexpected_weight", s!"{Json.renderString name} in {Json.renderString file} is absent from the index",
+      named name ++ shardField file⟩
+  | .misplaced name expected actual =>
+    ⟨"wrong_shard",
+      s!"{Json.renderString name} belongs in {Json.renderString expected} but is in {Json.renderString actual}",
+      named name ++ [("expected", toJson expected), ("actual", toJson actual)]⟩
+  | .total x y =>
+    ⟨"total_size", s!"index declares {x} payload bytes but the files contain {y}", counts x y⟩
+
+private def indexDiagnostic : Shards.ReadProblem → Diagnostic
+  | .indexFile e => diagnostic e
+  | .indexJSON detail => { code := "index_json", message := detail }
+  | .invalidFilename name =>
+    ⟨"invalid_filename", s!"expected a sibling .safetensors filename, got {Json.renderString name}",
+      shardField name⟩
+  | .missingShard name =>
+    ⟨"missing_shard", s!"missing shard {Json.renderString name}", shardField name⟩
+  | .symlinkShard name =>
+    ⟨"symlink_shard", s!"symbolic link in shard set {Json.renderString name}", shardField name⟩
+  | .shard name err =>
+    let e := diagnostic err
+    ⟨e.code, s!"{Json.renderString name}  {e.message}", shardField name ++ e.fields⟩
+  | .mapping e => mapDiagnostic e
+
 private def rangeValue (t : Tensor) (n : Nat) : Option String :=
   (t.httpRange? n).map fun (lo, hi) => s!"bytes={lo}-{hi}"
 
-private def tensorJson (n : Nat) (t : Tensor) : Json := Json.mkObj [
+private def tensorFields (n : Nat) (t : Tensor) := [
   ("name", toJson t.name), ("dtype", toJson t.dtype.tag), ("shape", toJson t.shape),
   ("data_offsets", toJson (t.lo, t.hi)), ("file_offsets", toJson (t.fileOffsets n)),
   ("byte_count", toJson t.byteCount), ("http_range", toJson (rangeValue t n))]
 
 private def common (opts : CliOptions) (path : String) (ok : Bool) := [
-  ("schema", toJson "lean-safetensors/v1"), ("path", toJson path), ("ok", toJson ok),
-  ("source", toJson (if opts.remoteSize.isSome then "capture" else "file"))]
+  ("schema", toJson (if opts.index then "lean-safetensors/index-v1" else "lean-safetensors/v1")),
+  ("path", toJson path), ("ok", toJson ok),
+  ("source", toJson (if opts.index then "index" else if opts.remoteSize.isSome then "capture" else "file"))]
 
-private def reject (opts : CliOptions) (path : String) (failure : Failure) : IO Bool := do
-  let e := diagnostic failure
+private def reject (opts : CliOptions) (path : String) (e : Diagnostic) : IO Bool := do
   if opts.json then
     let fields := [("code", toJson e.code), ("message", toJson e.message)]
     IO.println (Json.mkObj (common opts path false ++ fields ++ e.fields)).compress
@@ -117,11 +159,16 @@ private def reject (opts : CliOptions) (path : String) (failure : Failure) : IO 
     IO.eprintln s!"ERROR {Json.renderString path} [{e.code}] {e.message}"
   return false
 
+private def renderTensor (n : Nat) (t : Tensor) : String :=
+  let range := (rangeValue t n).getD "empty"
+  let (lo, hi) := t.fileOffsets n
+  s!"{Json.renderString t.name}  {t.dtype.tag} {t.shape}  payload=[{t.lo}, {t.hi})  file=[{lo}, {hi})  {range}"
+
 private def report (opts : CliOptions) (path : String) (r : Inspection) : IO Bool := do
   let mut selected : List Tensor := []
   if opts.list then selected := byOffset r.tensors
   if let some name := opts.tensor then
-    let some t := r.tensors.find? (fun t => t.name == name) | return ← reject opts path (.missing name)
+    let some t := r.tensors.find? (fun t => t.name == name) | return ← reject opts path (diagnostic (.missing name))
     selected := [t]
   let empty := r.tensors.countP (fun t => t.lo == t.hi)
   let scalar := r.tensors.countP (fun t => t.shape.isEmpty)
@@ -132,17 +179,54 @@ private def report (opts : CliOptions) (path : String) (r : Inspection) : IO Boo
       ("tensor_count", toJson r.tensors.length), ("empty_count", toJson empty),
       ("scalar_count", toJson scalar)]
     let extra := if opts.list || opts.tensor.isSome then
-        [("tensors", toJson (selected.map (tensorJson r.headerBytes)))]
+        [("tensors", toJson (selected.map (fun t => Json.mkObj (tensorFields r.headerBytes t))))]
       else []
     IO.println (Json.mkObj (common opts path true ++ summary ++ extra)).compress
   else
     let mode := if opts.remoteSize.isSome then "capture" else "file"
     IO.println s!"OK {Json.renderString path}  {mode}  tensors={r.tensors.length}  empty={empty}  scalar={scalar}  header={r.headerBytes} B  payload={r.dataBytes} B"
     for t in selected do
-      let range := (rangeValue t r.headerBytes).getD "empty"
-      let (lo, hi) := t.fileOffsets r.headerBytes
-      IO.println s!"  {Json.renderString t.name}  {t.dtype.tag} {t.shape}  payload=[{t.lo}, {t.hi})  file=[{lo}, {hi})  {range}"
+      IO.println s!"  {renderTensor r.headerBytes t}"
   return true
+
+private def reportIndex (opts : CliOptions) (path : String) (r : Shards.Bundle) : IO Bool := do
+  let mut selected : Array (Shards.Shard × Tensor) := #[]
+  let mut requested := r.indexBytes
+  for s in r.shards do
+    requested := requested + 8 + s.file.headerBytes
+    if opts.list then
+      for t in byOffset s.file.tensors do selected := selected.push (s, t)
+    if let some name := opts.tensor then
+      if let some t := s.file.tensors.find? (fun t => t.name == name) then
+        selected := selected.push (s, t)
+  if let some name := opts.tensor then
+    if selected.isEmpty then return ← reject opts path (diagnostic (.missing name))
+  let data := Shards.dataBytes r.shards
+  if opts.json then
+    let summary := [
+      ("index_bytes", toJson r.indexBytes), ("shard_count", toJson r.shards.length),
+      ("tensor_count", toJson r.index.weights.length), ("data_bytes", toJson data),
+      ("requested_bytes", toJson requested), ("declared_size", toJson r.index.totalSize)]
+    let extra := if opts.list || opts.tensor.isSome then
+        [("tensors", toJson (selected.map fun (s, t) =>
+          Json.mkObj (shardField s.filename ++ tensorFields s.file.headerBytes t)))]
+      else []
+    IO.println (Json.mkObj (common opts path true ++ summary ++ extra)).compress
+  else
+    IO.println s!"OK {Json.renderString path}  index  shards={r.shards.length}  tensors={r.index.weights.length}  payload={data} B"
+    for (s, t) in selected do
+      IO.println s!"  {Json.renderString s.filename}  {renderTensor s.file.headerBytes t}"
+  return true
+
+private def runOne (opts : CliOptions) (path : String) : IO Bool := do
+  if opts.index then
+    match ← Shards.inspectIndex path with
+    | .ok r => reportIndex opts path r
+    | .error e => reject opts path (indexDiagnostic e)
+  else
+    match ← inspectFile path opts.remoteSize with
+    | .ok r => report opts path r
+    | .error e => reject opts path (diagnostic e)
 
 def main (args : List String) : IO UInt32 := do
   if args == ["--help"] || args == ["-h"] then
@@ -158,8 +242,5 @@ def main (args : List String) : IO UInt32 := do
   | .ok opts =>
     let mut exitCode := 0
     for path in opts.paths do
-      let ok ← match ← inspectFile path opts.remoteSize with
-        | .ok r => report opts path r
-        | .error issue => reject opts path issue
-      if !ok then exitCode := 1
+      if !(← runOne opts path) then exitCode := 1
     return exitCode

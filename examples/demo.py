@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a small checkpoint, two broken versions and a remote header capture."""
+"""Inspect a checkpoint, a two-shard index, malformed examples and a remote header."""
 
 import argparse
 import json
@@ -25,6 +25,13 @@ def fixtures(directory):
         "empty": {"dtype": "F16", "shape": [0, 3], "data_offsets": [4, 4]},
     }
     valid = frame(header, bytes(range(16)))
+    first = "model-00001-of-00002.safetensors"
+    second = "model-00002-of-00002.safetensors"
+    shard_one = frame({"bias": header["bias"], "empty": header["empty"]}, bytes(range(4)))
+    shard_two = frame({"weight": {**header["weight"], "data_offsets": [0, 12]}}, bytes(range(4, 16)))
+    index = {"metadata": {"total_size": 16},
+             "weight_map": {"weight": second, "bias": first, "empty": first}}
+    wrong = {**index, "weight_map": {**index["weight_map"], "bias": second}}
     header["weight"]["data_offsets"] = [3, 15]
     huge = 64 * 1024**3
     capture = frame({"embed": {
@@ -35,6 +42,10 @@ def fixtures(directory):
         ("truncated.safetensors", valid[:-1]),
         ("overlap.safetensors", frame(header, bytes(16))),
         ("remote.header", capture),
+        (first, shard_one),
+        (second, shard_two),
+        ("model.safetensors.index.json", json.dumps(index, indent=2).encode()),
+        ("misplaced.index.json", json.dumps(wrong, indent=2).encode()),
     ]:
         with (directory / name).open("xb") as handle:
             handle.write(data)
@@ -52,6 +63,14 @@ def main():
         size = fixtures(directory)
         print("Inspect a small checkpoint and plan byte ranges", flush=True)
         subprocess.run([BIN, "--list", "valid.safetensors"], cwd=directory, check=True)
+        print("\nLocate a weight after checking both local shards and their index", flush=True)
+        subprocess.run([BIN, "--index", "--tensor", "weight", "model.safetensors.index.json"],
+                       cwd=directory, check=True)
+        wrong = subprocess.run([BIN, "--index", "--json", "misplaced.index.json"],
+                               cwd=directory, text=True, capture_output=True, check=False)
+        if wrong.returncode != 1 or json.loads(wrong.stdout)["code"] != "wrong_shard":
+            raise SystemExit(f"unexpected index rejection: {wrong}")
+        print(f'misplaced.index.json [wrong_shard] {json.loads(wrong.stdout)["message"]}')
         print("\nInspect a captured header for a simulated 64 GiB payload", flush=True)
         subprocess.run([BIN, "--remote-size", str(size), "--tensor", "embed",
                         "remote.header"], cwd=directory, check=True)

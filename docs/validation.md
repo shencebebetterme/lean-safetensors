@@ -28,7 +28,7 @@ The list-based payload codec is a specification and reference implementation. It
 
 ### Trust boundary
 
-The Lean kernel checks the stated theorems. [The audit](../tests/Axioms.lean) prints dependencies for the main results and checks all project-library theorem dependencies against `propext`, `Classical.choice` and `Quot.sound`. [The check script](../scripts/check.sh) also replays the compiled Lean modules with `leanchecker`. The mathematics does not verify native code generation, operating system behavior, the JSON grammar implementation or the upstream implementation.
+The Lean kernel checks the stated theorems. [The audit](../tests/Axioms.lean) prints dependencies for the main results and checks all project-library theorem dependencies against `propext`, `Classical.choice` and `Quot.sound`. [The check script](../scripts/check.sh) also replays the compiled Lean modules with `leanchecker`. [Nanoda replay](../scripts/replay.py) independently checks the exported public theorem roots and their dependencies. The script confirms that every requested theorem has a matching record in the export stream. The mathematics does not verify native code generation, operating system behavior, the JSON grammar implementation or the upstream implementation.
 
 The [schema parser](../SafeTensors/Header.lean) accepts the exact three tensor fields in any order, integer dimensions and offsets, and optional string-to-string `__metadata__`. It checks duplicate keys after unescaping. Reserved metadata is separate from tensor names. Missing fields, unknown fields, lone surrogates and duplicate keys fail. The header begins with `{` and only ASCII spaces can follow its closing brace. Standard JSON whitespace is allowed inside. No field permits arbitrary nested values.
 
@@ -51,6 +51,8 @@ The test uses the official [safetensors 0.8.0](https://pypi.org/project/safetens
 | Intentional strict-profile differences, recorded separately | 6 |
 
 Observed on x86-64 Linux with Python 3.13.2 and random seed 23294. Both readers accepted 364 shared-profile files and rejected 1,419. For every accepted file the test takes the reported absolute offsets, slices the input bytes, and compares them to the Rust outputs by tensor name. All 1,175 slices, shapes and dtypes agreed. Finite differential tests check the adapters and the chosen interpretation of the spec. They do not establish universal Rust equivalence.
+
+The [shard inventory check](shards.md) uses Hugging Face Hub 1.3.5 and the same Safetensors and NumPy versions. Its 170 slices are a separate test from the 1,175 above.
 
 ## How many bytes are read?
 

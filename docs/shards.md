@@ -1,0 +1,48 @@
+# Sharded checkpoints
+
+[CLI contract](cli.md) · [Theorems](../SafeTensors/Index.lean) · [Public model example](hub.md)
+
+A complete set of individually valid shards can still be unusable. A stale index can send a loader to the wrong file. An export can omit a weight or write it into two shards. The `--index` command compares the index against every referenced file before returning any requested range.
+
+## Reproduce a misplaced weight
+
+```sh
+lake build
+python3 examples/demo.py --output sample
+check=.lake/build/bin/safetensors-check
+"$check" --index --tensor weight sample/model.safetensors.index.json
+"$check" --index --json sample/misplaced.index.json
+```
+
+The first index passes. `weight` is in `model-00002-of-00002.safetensors` and its inclusive range is `bytes=72-83`. Both shards remain unchanged in the second example. Only the assignment of `bias` in the index changes. The second command exits with status `1` and emits an error with `code` equal to `wrong_shard`. Its `expected` and `actual` fields identify the files.
+
+## Scope of a successful check
+
+This is a local profile of the [Transformers shard index](https://huggingface.co/docs/transformers/main/en/big_models#shard-metadata). A [Hugging Face split plan](https://huggingface.co/docs/huggingface_hub/main/en/package_reference/serialization#huggingface_hub.split_state_dict_into_shards_factory) gives each weight a filename.
+
+The CLI reads a UTF-8 JSON index of at most 100,000,000 bytes. Its required `weight_map` object maps tensor names to filenames. The optional `metadata` object can contain string or unsigned 64-bit integer entries. If present, `metadata.total_size` must be an unsigned integer. This profile compares it to the sum of the shard payload bytes. Other metadata, including `total_parameters`, is left uninterpreted. Unknown top-level keys and duplicate keys fail. An empty `weight_map` fails because there are no shards to inspect. A nonempty map of zero-byte tensors is supported.
+
+Each filename must name a regular flat sibling ending in `.safetensors`. Use ASCII letters, digits, dots, underscores and hyphens. Initial dots, directory separators and symlinks are rejected. Use materialized files instead of links into a cache. The directory is assumed to be stable during the read. The tool does not scan unreferenced files or independently determine which weights the architecture requires.
+
+Every referenced filename is opened once. Its complete layout must pass the single-file verifier. The index and the observed tensor names must then agree exactly, including shard placement.
+
+| Failure | Diagnostic code |
+|---|---|
+| Malformed or unsupported index | `index_json` |
+| No weights, duplicate tensor name in index | `empty_index`, `duplicate_key` |
+| Invalid sibling name, absent shard, symlink | `invalid_filename`, `missing_shard`, `symlink_shard` |
+| Invalid shard contents | The [file-level code](cli.md) plus a `shard` field |
+| Weight in multiple shards | `duplicate_tensor` |
+| Declared but absent, present but undeclared | `missing_weight`, `unexpected_weight` |
+| Weight assigned to another shard | `wrong_shard` |
+| Declared payload byte sum is wrong | `total_size` |
+
+With `--json`, each index gets one line with `schema` equal to `lean-safetensors/index-v1` and `source` equal to `index`. Success includes `index_bytes`, `shard_count`, `tensor_count`, `data_bytes`, `declared_size` (or `null`) and `requested_bytes`. The latter counts the index and all length prefixes and headers. `--list` and `--tensor NAME` add the same tensor records as single-file mode plus `shard`. All file offsets and ranges are local to that shard.
+
+## Proof, tests and field check
+
+[`Shards.checkMap_iff`](../SafeTensors/Index.lean) proves that sorting, duplicate detection and row comparison succeed exactly when the declared map is nonempty, both sides have distinct names and the graphs agree on every name/filename pair. [`Shards.declared_iff_present`](../SafeTensors/Index.lean) links these bindings to actual tensor entries in the decoded shard list. [`Shards.total_size`](../SafeTensors/Index.lean) proves that a supplied total equals the sum of all tensor extents. The [reader](../SafeTensors/IndexReader.lean) packages the result and proof in a `Bundle`. JSON, path resolution and the OS observations remain assumptions.
+
+[`tests/index.py`](../tests/index.py) covers faulty assignments, schema and path restrictions, and 12,000 tensors across four shards. [`tests/shard_writer.py`](../tests/shard_writer.py) uses the actual Hugging Face split helper and Safetensors NumPy writer. Five different split limits generate 49 shards and 170 tensor ranges. The test slices each range and compares its contents with the original NumPy bytes.
+
+For a separate field check, the four header captures in the [pinned Qwen2.5-7B-Instruct example](hub.md) were written to temporary sparse files with the logical lengths returned by HTTP. The unmodified 27,752-byte index and 38,864 bytes of captured prefixes and headers passed `--index`. It matched all 339 assignments and the declared 15,231,233,024 payload bytes. The selected BF16 weight `model.layers.0.input_layernorm.weight` was in the first shard at `bytes=1090004128-1090011295`. The sparse files simulated payload lengths only. No weight bytes were downloaded or validated.

@@ -12,8 +12,10 @@ lake env lean -DwarningAsError=true tests/Axioms.lean
 lake env leanchecker SafeTensors Main --verbose
 if [[ ${1:-} != "--lean" ]]; then
   python3 tests/cli.py
+  python3 tests/index.py
   python3 examples/demo.py
 fi
 if [[ ${1:-} == "--all" ]]; then
   python3 tests/differential.py
+  python3 tests/shard_writer.py
 fi

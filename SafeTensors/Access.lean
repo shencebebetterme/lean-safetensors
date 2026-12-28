@@ -7,6 +7,33 @@ Safety at the consumer interface, including row-major indices for packed
 
 namespace SafeTensors
 
+private theorem sum_perm {xs ys : List Nat} (h : xs.Perm ys) : xs.sum = ys.sum := by
+  induction h with
+  | nil => rfl
+  | cons x _ ih => simp [ih]
+  | swap x y xs => simp [Nat.add_left_comm]
+  | trans _ _ h1 h2 => exact h1.trans h2
+
+private theorem scan_sum {base limit : Nat} {xs : List Tensor}
+    (h : scan base limit xs = none) :
+    base + (xs.map Tensor.byteCount).sum = limit := by
+  induction xs generalizing base with
+  | nil =>
+    rw [scan] at h
+    (repeat' split at h) <;> first | contradiction | (simp; omega)
+  | cons t ts ih =>
+    obtain ⟨lo, ex, tail⟩ := (scan_cons ..).mp h
+    have := ih tail
+    have := ex.ordered
+    rw [List.map_cons, List.sum_cons, Tensor.byteCount]
+    omega
+
+/-- The sum of all payload extents accounts for exactly the payload size. -/
+theorem sum_bytes {xs : List Tensor} {n : Nat} (h : validate xs n = none) :
+    (xs.map Tensor.byteCount).sum = n := by
+  rw [← sum_perm ((byOffset_perm xs).map Tensor.byteCount)]
+  simpa using scan_sum h
+
 /-- Exactly one descriptor occurrence owns each payload byte. Counting
 positions also rules out duplicated identical, nonempty descriptors. -/
 theorem unique_owner {xs : List Tensor} {n i : Nat}

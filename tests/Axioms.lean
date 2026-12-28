@@ -15,6 +15,11 @@ open Lean SafeTensors
 #print axioms validate_pack
 #print axioms unpack_pack
 #print axioms pack_unpack
+#print axioms sum_bytes
+#print axioms Shards.checkMap_iff
+#print axioms Shards.validateIndex_iff
+#print axioms Shards.declared_iff_present
+#print axioms Shards.total_size
 
 -- Audit all theorems in every imported project module, including private
 -- lemmas. Fail on a project axiom or a transitive dependency outside Lean's

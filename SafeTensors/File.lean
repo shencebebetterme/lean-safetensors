@@ -106,7 +106,7 @@ private def readLoop (h : IO.FS.Handle) (want : Nat) (acc : ByteArray) :
     if chunk.size == want then return chunk
     readLoop h want (acc ++ chunk) fuel
 
-private def readBytes (h : IO.FS.Handle) (size : Nat) : IO ByteArray :=
+def readBytes (h : IO.FS.Handle) (size : Nat) : IO ByteArray :=
   readLoop h size .empty size
 
 /-- Without a supplied size, read only the prefix and header of a regular

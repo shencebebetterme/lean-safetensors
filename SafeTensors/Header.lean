@@ -40,7 +40,7 @@ private def stringBody (s : String) : Nat → Parser String
     let next ← if c == '\\' then escape else pure c
     stringBody (s.push next) fuel
 
-private def quoted : Parser String := do
+def quoted : Parser String := do
   skipChar '"'
   stringBody "" (← remaining)
 
@@ -54,7 +54,7 @@ private def naturalTail (n : Nat) : Nat → Parser Nat
     if next ≥ u64Limit then fail "integer exceeds unsigned 64-bit limit"
     naturalTail next fuel
 
-private def natural : Parser Nat := do
+def natural : Parser Nat := do
   let c ← digit
   if c == '0' then return 0
   naturalTail (c.toNat - '0'.toNat) 20
@@ -72,7 +72,7 @@ private def items (stop : Char) (step : α → Parser α) (acc : α) : Nat → P
 
 /-- No trailing separator. Only the caller of a nested value consumes
 subsequent whitespace, so outermost padding can follow stricter rules. -/
-private def collection (start stop : Char) (initial : α) (step : α → Parser α) :
+def collection (start stop : Char) (initial : α) (step : α → Parser α) :
     Parser α := do
   skipChar start
   ws
@@ -81,7 +81,7 @@ private def collection (start stop : Char) (initial : α) (step : α → Parser 
     return initial
   items stop step initial (← remaining)
 
-private def key : Parser String := do
+def key : Parser String := do
   let k ← quoted
   ws
   skipChar ':'
