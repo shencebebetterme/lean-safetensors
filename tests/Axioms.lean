@@ -89,6 +89,10 @@ open Lean SafeTensors
 #print axioms AWQ.Greedy.Trace.accepted
 #print axioms AWQ.Greedy.Trace.generation
 #print axioms AWQ.Greedy.Trace.path_unique
+#print axioms AWQ.Greedy.Trace.recorded
+#print axioms AWQ.Greedy.Trace.robustPath
+#print axioms AWQ.Greedy.Trace.token_wins
+#print axioms AWQ.Greedy.Trace.reversal
 
 -- Audit all theorems in every imported project module, including private
 -- lemmas. Fail on a project axiom or a transitive dependency outside Lean's

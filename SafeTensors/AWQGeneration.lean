@@ -266,5 +266,63 @@ theorem path_unique (u : Trace s n) {prompt : List Nat} {model : List Nat → Fi
     rw [same] at wa
     rw [hw, hv, wa.unique wb]
 
+
+/-- The reported IDs are exactly the words that define the path. -/
+theorem recorded {out : List Record} (ok : t.check = some out) :
+    out.map Record.token = List.ofFn t.token := by
+  apply List.ext_getElem (by simp [t.length ok])
+  intro i hi hi'
+  have bound : i < s := by simpa using hi'
+  obtain ⟨w,b,hw,_,_,_,entry,_⟩ := t.accepted ok ⟨i, bound⟩
+  rw [List.getElem_map, List.getElem_ofFn]
+  obtain ⟨h, eq⟩ := List.getElem?_eq_some_iff.mp entry
+  change out[i] = _ at eq
+  rw [eq, hw]
+  rfl
+
+/-- If all recorded margins are sufficient, any model within the corresponding
+per-step error envelopes follows the recorded greedy path. -/
+theorem robustPath {out : List Record} (ok : t.check = some out)
+    (stable : out.all Record.stable = true)
+    {prompt : List Nat} {model : List Nat → Fin n → Int}
+    (within : ∀ i : Fin s, ∀ rec : Record, out[i.val]? = some rec → ∀ j,
+      (units32 (t.runtime.word i j).bits -
+       model (prompt ++ (List.ofFn t.token).take i.val) j).natAbs ≤ rec.error) :
+    t.Path prompt model := by
+  intro i
+  obtain ⟨w,b,hw,_,_,valid,entry,_⟩ := t.accepted ok i
+  exact ⟨w, hw, (t.row i w b).robust valid
+    (List.all_eq_true.mp stable _ (List.mem_of_getElem? entry)) _ (within i _ entry)⟩
+
+theorem token_wins {out : List Record} (ok : t.check = some out)
+    {prompt : List Nat} {model : List Nat → Fin n → Int} (path : t.Path prompt model)
+    {k a : Nat} (atIndex : (out.map Record.token)[k]? = some a) :
+    ∃ i : Fin n, i.val = a ∧ Winner (model (prompt ++ (out.map Record.token).take k)) i := by
+  rw [t.recorded ok] at atIndex ⊢
+  obtain ⟨lt, eq⟩ := List.getElem?_eq_some_iff.mp atIndex
+  rw [List.getElem_ofFn] at eq
+  obtain ⟨i,h,win⟩ := path ⟨k, by simpa using lt⟩
+  exact ⟨i,h.symm.trans eq,win⟩
+
+/-- When two accepted trajectories first diverge at k, the score functions
+strictly reverse the order of the two winning tokens on exactly the same
+prefix. The traces may have different total lengths. -/
+theorem reversal {s' : Nat} (u : Trace s' n) {out other : List Record}
+    (ok : t.check = some out) (alt : u.check = some other)
+    {prompt : List Nat} {f g : List Nat → Fin n → Int}
+    (base : t.Path prompt f) (changed : u.Path prompt g)
+    {k a b : Nat}
+    (first : (out.map Record.token).take k = (other.map Record.token).take k ∧
+      (out.map Record.token)[k]? = some a ∧ (other.map Record.token)[k]? = some b ∧ a ≠ b) :
+    ∃ i j : Fin n, i.val = a ∧ j.val = b ∧
+      let prefixIds := prompt ++ (out.map Record.token).take k
+      f prefixIds j < f prefixIds i ∧ g prefixIds i < g prefixIds j := by
+  obtain ⟨same, aid, bid, diff⟩ := first
+  obtain ⟨i, hi, wi⟩ := t.token_wins ok base aid
+  obtain ⟨j, hj, wj⟩ := u.token_wins alt changed bid
+  rw [← same] at wj
+  have ne : i ≠ j := by rintro rfl; exact diff (hi.symm.trans hj)
+  exact ⟨i, j, hi, hj, wi j (Ne.symm ne), wj i ne⟩
+
 end Trace
 end SafeTensors.AWQ.Greedy
