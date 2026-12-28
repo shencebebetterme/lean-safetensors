@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Validate a pinned public Hugging Face Safetensors layout using two ranges per file."""
+
+import argparse
+import http.client
+import json
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import urllib.request
+
+CHECKER = Path(__file__).resolve().parents[1] / ".lake/build/bin/safetensors-check"
+# Pin a commit, not a branch, across the two independent requests.
+MODELS = {
+    "qwen7b": ("Qwen/Qwen2.5-7B-Instruct", "a09a35458c702b33eeacc393d103063234e8bc28"),
+    "minilm": ("sentence-transformers/all-MiniLM-L6-v2",
+               "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"),
+    "qwen": ("Qwen/Qwen2.5-0.5B", "060db6499f32faf8b98477b0a26969ef7d8b9987"),
+    "smollm": ("HuggingFaceTB/SmolLM2-1.7B", "effd688a12921b4cc83e3312b6feb579f70f9c71"),
+}
+LIMIT = 100_000_000
+
+
+def url_for(repo, revision, filename):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*", repo):
+        raise ValueError("expected a public owner/model identifier")
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("expected a full, lowercase commit ID")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.safetensors", filename):
+        raise ValueError("expected a single .safetensors filename")
+    return f"https://huggingface.co/{repo}/resolve/{revision}/{filename}"
+
+
+def byte_range(url, lo, hi, opener=urllib.request.urlopen):
+    """Reject full-object fallback, shifted ranges, compression and short bodies."""
+    request = urllib.request.Request(url, headers={
+        "Range": f"bytes={lo}-{hi}", "Accept-Encoding": "identity",
+    })
+    with opener(request, timeout=30) as response:
+        if response.status != 206:
+            raise ValueError(f"expected HTTP 206, got {response.status}")
+        if response.headers.get("Content-Encoding", "identity").lower() != "identity":
+            raise ValueError("encoded range response")
+        value = response.headers.get("Content-Range", "")
+        match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", value, re.ASCII)
+        if not match:
+            raise ValueError("missing or invalid Content-Range")
+        start, end, size = map(int, match.groups())
+        if (start, end) != (lo, hi) or not hi < size < 2**64:
+            raise ValueError(f"unexpected Content-Range {value}")
+        n = hi - lo + 1
+        if int(response.headers.get("Content-Length", n)) != n:
+            raise ValueError("range length disagrees with Content-Length")
+        data = response.read(n + 1)
+        if len(data) != n:
+            raise ValueError("range body has wrong length")
+        return data, size
+
+
+def capture(url, fetch=byte_range):
+    prefix, size = fetch(url, 0, 7)
+    n = int.from_bytes(prefix, "little")
+    if n < 2 or n > LIMIT or n + 8 > size:
+        raise ValueError(f"invalid header size {n} for {size} bytes")
+    header, confirmed = fetch(url, 8, n + 7)
+    if size != confirmed:
+        raise ValueError("object size changed between requests")
+    return prefix + header, size
+
+
+def inspect(url, tensor=None, *, list_all=False):
+    data, size = capture(url)
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "header.bin"
+        path.write_bytes(data)
+        cmd = [CHECKER, "--json", "--remote-size", str(size)]
+        if list_all:
+            cmd.append("--list")
+        elif tensor is not None:
+            cmd.extend(["--tensor", tensor])
+        p = subprocess.run([*cmd, path], text=True, capture_output=True, timeout=60)
+        if p.returncode not in (0, 1):
+            raise RuntimeError(f"checker failed ({p.returncode}): {p.stderr[:300]}")
+        report = json.loads(p.stdout)
+    report["path"] = url
+    report["range_body_bytes"] = len(data)
+    return report
+
+
+def unique(entries):
+    table = dict(entries)
+    if len(table) != len(entries):
+        raise ValueError("duplicate key in index")
+    return table
+
+
+def sharded_example(tensor=None):
+    """Fixed four-shard example. Never follow arbitrary URLs from an index."""
+    repo, rev = MODELS["qwen7b"]
+    index_url = f"https://huggingface.co/{repo}/resolve/{rev}/model.safetensors.index.json"
+    with urllib.request.urlopen(index_url, timeout=30) as response:
+        payload = response.read(1_000_001)
+        if response.status != 200 or len(payload) > 1_000_000:
+            raise ValueError("unexpected response for the pinned index")
+    index = json.loads(payload, object_pairs_hook=unique)
+    shards = []
+    ownership = {}
+    selected = None
+    for i in range(1, 5):
+        name = f"model-{i:05d}-of-00004.safetensors"
+        result = inspect(url_for(repo, rev, name), list_all=True)
+        if not result["ok"]:
+            return result
+        for t in result.pop("tensors"):
+            key = t["name"]
+            if key in ownership:
+                raise ValueError(f"duplicate tensor {key!r} in {ownership[key]} and {name}")
+            ownership[key] = name
+            if key == tensor:
+                selected = dict(t, shard=name)
+        shards.append(result)
+    if not isinstance(index, dict) or ownership != index.get("weight_map"):
+        raise ValueError("the shard headers disagree with weight_map")
+    total = sum(s["data_bytes"] for s in shards)
+    if index.get("metadata") != {"total_size": total}:
+        raise ValueError("the pinned index metadata disagrees with total payload size")
+    if tensor is not None and selected is None:
+        raise ValueError(f"missing tensor {tensor!r}")
+    return {
+        "ok": True, "index": index_url, "index_bytes": len(payload),
+        "range_body_bytes": sum(s["range_body_bytes"] for s in shards),
+        "file_bytes": sum(s["file_bytes"] for s in shards), "data_bytes": total,
+        "tensor_count": len(ownership), "selected": selected, "shards": shards,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("model", help="minilm, qwen, qwen7b, smollm, or owner/model with --revision")
+    parser.add_argument("--revision", help="40-character commit ID for a custom model")
+    parser.add_argument("--filename", help="individual file instead of the preset default")
+    parser.add_argument("--tensor", help="look up a tensor after checking the full layout")
+    args = parser.parse_args()
+    if args.model in MODELS:
+        if args.revision:
+            parser.error("presets already pin the revision")
+        repo, revision = MODELS[args.model]
+    elif args.revision:
+        repo, revision = args.model, args.revision
+    else:
+        parser.error("pass --revision for a custom model")
+    if not CHECKER.is_file():
+        parser.error("run lake build safetensors-check first")
+    try:
+        if args.model == "qwen7b" and args.filename is None:
+            report = sharded_example(args.tensor)
+        else:
+            url = url_for(repo, revision, args.filename or "model.safetensors")
+            report = inspect(url, args.tensor)
+    except (ValueError, OSError, RuntimeError, http.client.HTTPException,
+            subprocess.TimeoutExpired) as exc:
+        raise SystemExit(f"Hub inspection failed: {exc}") from None
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 0 if report["ok"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

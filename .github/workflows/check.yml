@@ -25,3 +25,5 @@ jobs:
           use-github-cache: "false"
       - run: "python3 -m pip install --only-binary=:all: -r tests/requirements.txt"
       - run: scripts/check.sh --all
+      - name: Check offline HTTP range handling and the four-shard example
+        run: python3 tests/hub.py
