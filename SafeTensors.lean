@@ -4,3 +4,4 @@ import SafeTensors.Payload
 import SafeTensors.File
 import SafeTensors.IndexReader
 import SafeTensors.Locate
+import SafeTensors.Rows

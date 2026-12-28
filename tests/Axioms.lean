@@ -22,6 +22,14 @@ open Lean SafeTensors
 #print axioms Tensor.locateBit_inverse
 #print axioms Inspection.owner_exists_iff
 #print axioms Inspection.locate_file_bit
+#print axioms BitSpan.trim_spec
+#print axioms BitSpan.minimal
+#print axioms Tensor.selectRows_iff
+#print axioms Tensor.selectRows_bounds
+#print axioms Tensor.selectRows_index_iff
+#print axioms Tensor.selectRows_bits
+#print axioms Tensor.selectRows_empty_iff
+#print axioms Inspection.row_range
 #print axioms Shards.checkMap_iff
 #print axioms Shards.validateIndex_iff
 #print axioms Shards.declared_iff_present

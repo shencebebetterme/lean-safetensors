@@ -50,3 +50,14 @@ example : readLength [0, 1] = none := by decide +kernel
 example : encodeLE 8 (2^64 - 1) = List.replicate 8 255 := by decide +kernel
 example : splitFrame [2, 0, 0, 0, 0, 0, 0, 0, 123, 125, 42] =
     some ([123, 125], [42]) := by decide +kernel
+
+-- One 12-bit row shares one byte with its predecessor.
+example : packed.selectRows 1 1 = .ok ⟨12, 24⟩ := by rfl
+example : (BitSpan.mk 12 24).httpRange? 132 = some (133, 134) := by decide +kernel
+example : (BitSpan.mk 12 24).leadingBits = 4 := by decide +kernel
+example : (BitSpan.mk 12 24).trailingBits = 0 := by decide +kernel
+example : (BitSpan.mk 12 12).httpRange? 132 = none := by decide +kernel
+example : empty.selectRows 3 2 = .ok ⟨0, 0⟩ := by rfl
+example : packed.selectRows 2 0 = .ok ⟨24, 24⟩ := by rfl
+example : packed.selectRows 2 1 = .error (.outOfBounds 2) := by rfl
+example : scalar.selectRows 0 0 = .error .scalar := by rfl
