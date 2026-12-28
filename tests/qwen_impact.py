@@ -68,6 +68,37 @@ class LastLayer(unittest.TestCase):
             self.assertNotEqual(wrong, source)
             self.assertNotEqual(check(wrong).returncode, 0)
 
+    def test_normalized_score_certificate(self):
+        # With one hidden coordinate, h = ±1, g = 1, and readout rows 1 and -1,
+        # normalization changes the gap from ±2 to ±2/sqrt(1 + 1e-6).
+        top = np.zeros(trace.VOCAB, np.float32)
+        top[32], top[39814] = 1, -1
+        x = np.ones(1, np.float32)
+        pairs = {"correct": (top, top.copy()), "weight_bit": (-top, -top)}
+        lines, summary = impact.normalized_scores("weight_bit", 32, 39814, x, -x,
+                                                  2**198, -(2**198), pairs)
+        self.assertAlmostEqual(summary["correct"]["normalized_gap"], 2 / np.sqrt(1 + 1e-6))
+        self.assertAlmostEqual(summary["correct"]["max_abs"], 1e-6)
+        self.assertEqual(summary["control"]["ort_gap"], -2)
+        base = """import SafeTensors.AWQRMS
+open SafeTensors SafeTensors.AWQ SafeTensors.AWQ.Single
+def readout : Readout :=
+  ⟨[], ⟨0x3f800000, ⟨0,60⟩, ⟨0,60⟩, ⟨0,188⟩⟩, 0xbf800000, []⟩
+theorem readout_inputs : readout.check = true ∧ readout.size = 1 ∧ readout.position = 0 :=
+  by decide +kernel
+theorem clean : readout.margin false = 2^198 := by decide +kernel
+theorem patched : readout.margin true = -(2^198) := by decide +kernel
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "Normalized.lean"
+            file.write_text(base + "\n".join(lines), encoding="utf-8")
+            p = subprocess.run(["lake", "env", "lean", "-DwarningAsError=true", file], cwd=ROOT,
+                               text=True, capture_output=True, timeout=90)
+            self.assertEqual(p.returncode, 0, (p.stdout, p.stderr))
+        pairs["correct"][1][32] = np.float32(1.0001)
+        with self.assertRaisesRegex(ValueError, "outside"):
+            impact.normalized_scores("weight_bit", 32, 39814, x, -x, 2**198, -(2**198), pairs)
+
     def test_signed_readout(self):
         x = np.zeros(3584, np.float32)
         y = x.copy()

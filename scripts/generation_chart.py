@@ -88,9 +88,16 @@ def bit(report):
             (base["token_ids"][0], fault["token_ids"][0]) != (32, 39814) or
             not base["text"].startswith("A ") or not fault["text"].startswith("Sure!")):
         raise ValueError("expected a one-bit weight comparison")
+    norm = event.get("normalization")
+    if norm:
+        before, after = norm["correct"]["normalized_gap"], norm["control"]["normalized_gap"]
+        if not (before > 0 > after and norm["tolerance"] == 1e-4 and all(
+                abs(norm[side][impl + "_gap"] - norm[side]["normalized_gap"]) < 1e-4
+                for side in ("correct", "control") for impl in ("ort", "transformers"))):
+            raise ValueError("unexpected normalized score gaps")
     page = Page("One bit changed the first word",
                 f'The final down projection differs at one weight. {req["prompt"]} '
-                f'Original answer: {base["text"]} Control answer: {fault["text"]}', 686)
+                f'Original answer: {base["text"]} Control answer: {fault["text"]}', 732 if norm else 686)
     page.txt(48, 158, req["prompt"], 22)
     labels = [(48, "Packed byte", 408), (475, "Hidden value", 312), (808, "Score difference", 344)]
     for x, label, width in labels:
@@ -117,8 +124,14 @@ def bit(report):
         page.txt(48, y, name, 20, ink, 700)
         page.txt(278, y, case["text"], 23, INK, 400)
     page.box(48, 595, 1104, 1, "#d5dee5")
-    page.txt(48, 644, "Both outputs remain plausible. The byte-level check catches the changed coefficient.",
-             20, MUTE)
+    if norm:
+        page.txt(48, 644, "Gap after RMSNorm", 21, INK, 700)
+        page.txt(315, 644, f"{before:+.5f}", 23, GREEN, 700, mono=True)
+        page.txt(456, 644, "→", 24, MUTE)
+        page.txt(510, 644, f"{after:+.5f}", 23, ORANGE, 700, mono=True)
+        page.txt(1152, 644, "Both CPU results within 0.0001", 20, INK, 400, anchor="end")
+    page.txt(48, 691 if norm else 644,
+             "Both outputs remain plausible. The byte-level check catches the changed coefficient.", 20, MUTE)
     return page.result()
 
 

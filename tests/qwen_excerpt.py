@@ -32,6 +32,7 @@ class Excerpt(unittest.TestCase):
             self.assertEqual((report["histories"], report["steps"], report["complete"]), (29, 413, 21))
             self.assertEqual((report["comparisons"], report["equal"], len(report["reversals"])), (22, 10, 12))
             self.assertEqual((report["pairwise_score_words"], report["conditional_matrix_changes"]), (96, 2))
+            self.assertEqual(report["normalized_gap_checks"], 8)
             self.assertEqual(len(report["roots"]), 56)
             self.assertIn("PublishedExamples.coverage", report["roots"])
             self.assertIn("PublishedExamples.Bit1.delta", report["roots"])
@@ -45,6 +46,19 @@ class Excerpt(unittest.TestCase):
         code, roots, _ = excerpt.sources(data)
         with self.assertRaisesRegex(RuntimeError, "lean failed"):
             excerpt.certify.verify({"PublishedExamples": code}, roots)
+
+    def test_consistent_display_can_still_have_the_wrong_margin(self):
+        data = reports()
+        row = data[1]["impact"]["events"][0]["normalization"]["correct"]
+        row["margin_units"] = str(2 * int(row["margin_units"]))
+        row["normalized_gap"] *= 2
+        row["max_abs"] = max(abs(row["normalized_gap"] - row[key]) for key in ("ort_gap", "transformers_gap"))
+        code, roots, _ = excerpt.sources(data)
+        with self.assertRaisesRegex(RuntimeError, "lean failed"):
+            excerpt.certify.verify({"PublishedExamples": code}, roots)
+        for value in ("+1", "0001", "1" * 181, "0.5", " 1", "2 + 3", True):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                excerpt.exact_integer(value)
 
     def test_bounded_literals(self):
         for invalid in (float("nan"), float("inf"), 0.1, "0.5", True):

@@ -23,7 +23,7 @@ lake build
 python3 -S examples/qwen_excerpt.py
 ```
 
-This [offline check](docs/generation.md#replay-the-public-evidence) compares all 22 baseline/control pairs, rechecks 96 published F32 scores for the competing tokens and proves the two single-bit matrix formulas under explicit hypotheses. The full vocabulary requires the larger run below.
+This [offline check](docs/generation.md#replay-the-public-evidence) compares all 22 baseline/control pairs, rechecks 96 published F32 scores for the competing tokens and proves the two single-bit matrix formulas under explicit hypotheses. In both bit controls, [all eight measured score gaps](docs/generation.md#the-score-gap-after-rmsnorm) were within 0.0001 of the exact normalized readout on recorded ORT hidden values. The full vocabulary requires the larger run below.
 
 [Reproduce the full run](docs/generation.md#reproduce-on-cpu) with a pinned 5.58 GB checkpoint, [inspect the measured outputs](docs/qwen-generation.json) or [check your own score traces](docs/cli.md#check-two-greedy-score-traces) locally. The smaller experiments below use a fraction of the model.
 

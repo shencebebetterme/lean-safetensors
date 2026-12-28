@@ -17,3 +17,4 @@ import SafeTensors.AWQPacked
 import SafeTensors.AWQBitChange
 import SafeTensors.AWQBitProjection
 import SafeTensors.AWQBitMatrix
+import SafeTensors.AWQRMS

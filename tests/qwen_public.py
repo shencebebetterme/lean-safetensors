@@ -1,5 +1,8 @@
 """Offline consistency of the published measurements. The raw model run remains optional."""
+from fractions import Fraction
 import json
+import math
+import struct
 from pathlib import Path
 import subprocess
 import sys
@@ -37,6 +40,10 @@ class Reports(unittest.TestCase):
         report = read("qwen-bits")
         report["impact"]["events"][0]["bit"] ^= 1
         with self.assertRaisesRegex(ValueError, "one-bit"):
+            chart.render(report)
+        report = read("qwen-bits")
+        report["impact"]["events"][0]["normalization"]["control"]["ort_gap"] = 0
+        with self.assertRaisesRegex(ValueError, "normalized"):
             chart.render(report)
 
     def test_answer_files_match_reconstructed_terms(self):
@@ -109,6 +116,34 @@ class Reports(unittest.TestCase):
             roots += data["kernel"]["roots"]
         self.assertEqual((observed, roots), (125_604_864, 563))
 
+    def test_exact_rms_intervals(self):
+        data = read("qwen-bits")
+        for event in data["impact"]["events"]:
+            mode = event["mode"]
+            scores = data["requests"][event["request"]]["modes"][mode]["comparison"]
+            n = event["normalization"]
+            lo = Fraction.from_float(struct.unpack("<f", struct.pack("<I", n["epsilon_f32_bits"]))[0])
+            hi = Fraction(1, 1_000_000)
+            self.assertLess(lo, hi)
+            self.assertEqual(n["tolerance"], 1e-4)
+            for key, sign in [("correct", 1), ("control", -1)]:
+                row = n[key]
+                m = Fraction(int(row["margin_units"]), 2**197)
+                mean = Fraction(int(row["energy_units"]), 3584 * 2**298)
+                self.assertGreater(sign * m, 0)
+                ideal = float(m) / math.sqrt(float(mean + hi))
+                self.assertAlmostEqual(ideal, row["normalized_gap"])
+                for impl in ("ort", "transformers"):
+                    pair = scores[key + "_" + impl]
+                    gap = Fraction(pair["winner_logit"]) - Fraction(pair["alternative_logit"])
+                    self.assertEqual(sign * float(gap), row[impl + "_gap"])
+                    self.assertGreater(gap, Fraction(1, 10000))
+                    for eps in (lo, (lo + hi)/2, hi):
+                        squared = m**2 / (mean + eps)
+                        self.assertLess((gap - Fraction(1, 10000))**2, squared)
+                        self.assertLess(squared, (gap + Fraction(1, 10000))**2)
+                self.assertLess(row["max_abs"], 1e-4)
+
     def test_identified_changes(self):
         examples = read("qwen-generation")["requests"]
         self.assertEqual([q["modes"]["q_order"]["first_change"] for q in examples], [None, None, None, 0])
@@ -116,7 +151,7 @@ class Reports(unittest.TestCase):
         self.assertEqual(examples[3]["modes"]["q_order"]["text"], "The train leaves at 7:31.")
         data = read("qwen-bits")
         self.assertEqual(len(data["impact"]["events"]), 2)
-        self.assertEqual(data["impact"]["roots"], 52)
+        self.assertEqual(data["impact"]["roots"], 74)
         self.assertGreater(data["impact"]["declarations"], data["impact"]["roots"])
         for event in data["impact"]["events"]:
             control = data["controls"][event["mode"]]

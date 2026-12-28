@@ -23,7 +23,7 @@ lake build
 python3 -S examples/qwen_excerpt.py
 ```
 
-[离线复核](docs/generation.zh-CN.md#离线复核公开记录)比较 22 组原图与对照图的词元序列，为首次分叉的两候选核验 96 个公开 F32 分数，并在明确前提下证明两个单比特矩阵增量公式。全词表的核验需要后面的完整实验。
+[离线复核](docs/generation.zh-CN.md#离线复核公开记录)比较 22 组原图与对照图的词元序列，为首次分叉的两候选核验 96 个公开 F32 分数，并在明确前提下证明两个单比特矩阵增量公式。两个单比特案例的[八个实测分差](docs/generation.zh-CN.md#计入-rmsnorm-后的得分差)与基于 ORT 实测隐藏值的理想归一化分差相差均小于 0.0001。全词表的核验需要后面的完整实验。
 
 [完整复现](docs/generation.zh-CN.md#在-cpu-上复现)需下载固定版本的 5.58 GB 权重。也可以直接阅读[生成记录](docs/qwen-generation.json)，或[本地检查自己的得分轨迹](docs/cli.md#check-two-greedy-score-traces)。下面的两个实验只需读取部分模型。
 

@@ -156,7 +156,47 @@ def matrix_projection(col, row, group, zero, byte, amount):
         "  · rfl", ""]
 
 
-def proof(weights, directory, req, mode, tag, record, fault):
+def normalized_scores(mode, primary, secondary, hidden, switched, before, after, recorded):
+    """Bind the supplied first-step F32 pair to the exact RMS-normalized readout gap."""
+    lines = ["theorem rms_features (control : Bool) :",
+             "    (readout.rms control).width = (readout.data control).length ∧",
+             "    (readout.rms control).energy = ((readout.data control).map Feature.square).sum ∧",
+             "    (readout.rms control).margin =",
+             "      ((readout.data control).map Feature.lhs).sum -",
+             "      ((readout.data control).map Feature.rhs).sum := readout.rms_terms control", ""]
+    report = {"epsilon": 1e-6, "epsilon_f32_bits": 0x358637BD, "tolerance": 0.0001}
+    for name, state, margin, control, label, proven in (
+            ("correct", hidden, before, "false", "clean", "clean"),
+            (mode, switched, after, "true", "altered", "patched")):
+        energy = sum(units(v, 149)**2 for v in state)
+        exact = (margin / 2**197) / math.sqrt(energy / (len(state) * 2**298) + report["epsilon"])
+        # Decimal strings keep the aggregate integers exact even in JSON readers
+        # limited to 53 bits. No individual hidden coordinates or weights are exposed.
+        values = {"energy_units": str(energy), "margin_units": str(margin), "normalized_gap": exact}
+        lines += [f"theorem {label}_energy : readout.energy {control} = {energy} := by decide +kernel", ""]
+        for implementation, scores in zip(("ort", "transformers"), recorded[name], strict=True):
+            if scores.shape != (trace.VOCAB,) or scores.dtype != np.float32:
+                raise ValueError("expected complete binary32 first-step scores")
+            a, b = scores[primary], scores[secondary]
+            observed = (units(a, 149) - units(b, 149)) / 2**149
+            if not (observed * exact > 0 and abs(observed - exact) < report["tolerance"]):
+                raise ValueError("normalized readout gap is outside the measured tolerance")
+            values[implementation + "_gap"] = observed
+            pair = label + "_" + implementation
+            lines += [f"def {pair} : RMS.Pair := ⟨{a.view('<u4')}, {b.view('<u4')}⟩",
+                      f"theorem {pair}_ok : (readout.rms {control}).check {pair} = true := by",
+                      "  unfold Readout.rms",
+                      f"  rw [readout_inputs.2.1, {label}_energy, {proven}]",
+                      "  decide +kernel",
+                      f"theorem {pair}_bound (a b : Nat) (eps : RMS.Epsilon a b) :",
+                      f"    (readout.rms {control}).Enclosed {pair} a b :=",
+                      f"  RMS.enclosed _ _ {pair}_ok eps", ""]
+        values["max_abs"] = max(abs(values[i + "_gap"] - exact) for i in ("ort", "transformers"))
+        report["control" if name == mode else "correct"] = values
+    return lines, report
+
+
+def proof(weights, directory, req, mode, tag, record, fault, recorded):
     key, row, col = trace.BIT_CONTROLS[mode]
     zero = key == "qzeros"
     group = row if zero else row // 128
@@ -201,7 +241,7 @@ def proof(weights, directory, req, mode, tag, record, fault):
     if predicted >= 0:
         raise ValueError("the exact projected change is insufficient to reverse the order")
 
-    lines = ["import LastLayer", "import SafeTensors.AWQBitMatrix", "",
+    lines = ["import LastLayer", "import SafeTensors.AWQBitMatrix", "import SafeTensors.AWQRMS", "",
              "open SafeTensors SafeTensors.AWQ SafeTensors.AWQ.Single CertifiedCheckpoint LastLayer",
              f"namespace {tag}", "set_option maxRecDepth 16384", "set_option maxHeartbeats 80000000", "",
              f"def digit : Digit := ⟨{raw(word)}, {lane}, {str(zero).lower()}, true,",
@@ -275,12 +315,15 @@ def proof(weights, directory, req, mode, tag, record, fault):
               "    ((readout.margin true - readout.margin false) * 2^149 -",
               "      probe.predicted * readout.focus.slope).natAbs * 1000 ≤",
               "        2^298 * readout.focus.slope.natAbs := readout.margin_bound probe hidden", ""]
+    extra, normalization = normalized_scores(mode, a, b, old, new, margin, switched, recorded)
+    lines += extra
     for label, token in [("original", a), ("alternative", b)]:
         lines += [f"theorem {label}_row (j : Fin 3584) :",
                   f"    Cell shard2.file LastLayer.head {token} j.val 2",
                   f"      ({weights.fields[HEAD]['file_offsets'][0]} + ({token} * 3584 + j.val) * 2) :=",
                   f"  LastLayer.classifier {token} j", ""]
-    lines += ["#print axioms source_projection",
+    lines += ["#print axioms clean_ort_bound", "#print axioms altered_transformers_bound",
+              "#print axioms source_projection",
               "#print axioms full_projection", "#print axioms stable_order",
               "#print axioms affected", "#print axioms projection_delta", "#print axioms ideal_flip",
               "#print axioms ordered", f"end {tag}", ""]
@@ -295,7 +338,8 @@ def proof(weights, directory, req, mode, tag, record, fault):
                "down_delta": float(down[1])-float(down[0]),
                "absolute_error": abs((float(down[1])-float(down[0])) - amount/2**298),
                "from_token": a, "to_token": b, "original_margin": margin / 2**197,
-               "control_margin": switched / 2**197, "predicted_margin": predicted / 2**346}
+               "control_margin": switched / 2**197, "predicted_margin": predicted / 2**346,
+               "normalization": normalization}
     return "\n".join(lines), roots, summary
 
 
@@ -336,11 +380,14 @@ def sources(weights, run, verified):
     roots = ["CertifiedCheckpoint." + name for name in ("checked", "inventory", "statistics")]
     roots += locations_roots
     summaries = []
+    if weights.cfg["rms_norm_eps"] != 1e-6:
+        raise ValueError("unexpected pinned RMSNorm epsilon")
     for i, mode, label in EVENTS:
+        recorded = {}
         for branch in ("correct", mode):
-            answers.scores(*lookup[i, branch], verified)
+            recorded[branch] = tuple(scores[0].copy() for scores in answers.scores(*lookup[i, branch], verified))
         code, events, summary = proof(weights, run, i, mode, label,
-                                      info["requests"][i], plan["controls"][mode])
+                                      info["requests"][i], plan["controls"][mode], recorded)
         parts[label] = code
         roots += events
         summaries.append(summary)

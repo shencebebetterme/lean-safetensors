@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 686" width="1200" height="686" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 732" width="1200" height="732" role="img" aria-labelledby="title desc">
 <title id="title">One bit changed the first word</title><desc id="desc">The final down projection differs at one weight. Write one example of a common English first name. Original answer: A common English first name is "Emma." Control answer: Sure! A common English first name is "Emma."</desc>
 <g font-family="DejaVu Sans,sans-serif">
-<rect x="0" y="0" width="1200" height="686" rx="20" fill="#f6f8fa"/>
+<rect x="0" y="0" width="1200" height="732" rx="20" fill="#f6f8fa"/>
 <text x="48" y="50" fill="#506176" font-size="17" font-weight="700" text-anchor="start">QWEN2.5-7B-INSTRUCT-AWQ   /   ONNX RUNTIME CPU</text>
 <text x="1152" y="50" fill="#506176" font-size="17" font-weight="400" text-anchor="end">28 layers   ·   196 projections</text>
 <text x="48" y="113" fill="#132335" font-size="40" font-weight="700" text-anchor="start">One bit changed the first word</text>
@@ -58,6 +58,11 @@
 <text x="48" y="560" fill="#a24111" font-size="20" font-weight="700" text-anchor="start">One-bit control</text>
 <text x="278" y="560" fill="#132335" font-size="23" font-weight="400" text-anchor="start">Sure! A common English first name is "Emma."</text>
 <rect x="48" y="595" width="1104" height="1" rx="0" fill="#d5dee5"/>
-<text x="48" y="644" fill="#506176" font-size="20" font-weight="400" text-anchor="start">Both outputs remain plausible. The byte-level check catches the changed coefficient.</text>
+<text x="48" y="644" fill="#132335" font-size="21" font-weight="700" text-anchor="start">Gap after RMSNorm</text>
+<text x="315" y="644" fill="#00705c" font-size="23" font-weight="700" text-anchor="start" font-family="DejaVu Sans Mono,monospace">+0.13649</text>
+<text x="456" y="644" fill="#506176" font-size="24" font-weight="400" text-anchor="start">→</text>
+<text x="510" y="644" fill="#a24111" font-size="23" font-weight="700" text-anchor="start" font-family="DejaVu Sans Mono,monospace">-0.32481</text>
+<text x="1152" y="644" fill="#132335" font-size="20" font-weight="400" text-anchor="end">Both CPU results within 0.0001</text>
+<text x="48" y="691" fill="#506176" font-size="20" font-weight="400" text-anchor="start">Both outputs remain plausible. The byte-level check catches the changed coefficient.</text>
 </g>
 </svg>

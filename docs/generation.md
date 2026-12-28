@@ -21,6 +21,7 @@ The second command is offline. Both flags are optional. With `--output`, use a n
 
 - All 29 supplied token histories satisfy the stopping rule. Of 22 baseline/control comparisons, ten have identical ID sequences. The other twelve differ on the first token.
 - At each first difference, two candidate IDs have two scores on each path, from each of two frameworks. The checker uses all **96 published F32 values**. Both implementations reverse the pairwise ranking. The two-way choice also survives any perturbation bounded by the maximum difference on that pair.
+- Eight of those observed pairwise gaps are [within 0.0001 of the normalized readout](#the-score-gap-after-rmsnorm) given the supplied integer sums.
 - `Bit0.delta` and `Bit1.delta` prove the two exact 18,944-input formulas below for arbitrary matrices meeting the printed hypotheses, including the reported digits and original initializer byte.
 
 This small proof takes the public numbers as given. It omits all other vocabulary scores, raw hidden values and weights. It cannot establish global winners, model provenance or an actual CPU execution. The [full run](#reproduce-on-cpu) separately obtains and checks the private numerical witnesses.
@@ -100,6 +101,29 @@ Here slices are half-open. The theorem quantifies over **any** otherwise valid s
 
 In both cases `stable_order` additionally proves that the original and alternative tokens reverse order for **every** replacement of the affected hidden coordinate whose change is within 0.001 of the prediction (strict inequality). All other hidden coordinates and the readout weights stay fixed. This guarantee concerns the two exact readout numerators. A third token could still win under another perturbation.
 
+### The score gap after RMSNorm
+
+The two affected tokens are close enough that the sign alone is a weak test of a numerical implementation. For each change we also checked the **size** of the score gap. The calculation uses the last token’s 3,584 **recorded ORT hidden values** on each path, the release’s final norm weights and the original token’s classifier row minus the alternative token’s row.
+
+```text
+M = sum(h[j] × norm[j] × (classifier[original,j] − classifier[alternative,j]))
+E = sum(h[j]²)
+ideal gap = M / sqrt(E / 3584 + epsilon)
+```
+
+The table shows rounded values at the model’s [configured epsilon](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-AWQ/blob/b25037543e9394b818fdfca67ab2a00ecc7dd641/config.json) of 10⁻⁶. The two measured columns subtract the two supplied F32 logits exactly. Their displayed differences are rounded only for presentation.
+
+| Last-layer case | Ideal | ORT | Transformers |
+|---|---:|---:|---:|
+| Weight, original | +0.136487 | +0.136484 | +0.136538 |
+| Weight, changed | −0.324812 | −0.324816 | −0.324766 |
+| Zero point, original | +0.136723 | +0.136723 | +0.136782 |
+| Zero point, changed | −0.023837 | −0.023834 | −0.023779 |
+
+[`RMS.enclosed`](../SafeTensors/AWQRMS.lean) checks the sign and **absolute error below 0.0001** for all eight measured gaps. The bound holds for every rational epsilon between the positive F32 value `0x358637bd` and the exact decimal 10⁻⁶. The proof compares squared nonnegative interval endpoints against the exact ratio for the squared magnitude. A monotonicity theorem covers all intermediate epsilons. The checker never evaluates a floating-point square root.
+
+The [bundled records](qwen-bits.json) encode `margin_units` and `energy_units` as decimal strings for the integers M × 2¹⁹⁷ and E × 2²⁹⁸. The offline excerpt accepts those aggregates as premises. The full numerical certificates recompute them from all coordinates. Transformers uses its own hidden states, so its column compares its final observed output to the same ideal baseline computed from ORT hidden values. The result concerns pairwise differences and does not bound each absolute logit or every intermediate rounding error.
+
 **Trust boundary.** The kernel checks the supplied numeric terms. The model-to-logits bridge remains a hypothesis in the greedy path theorem. The real release, file digests, decoded descriptors, Python extraction, tokenizer, graph wiring, CPU kernels and association between model execution and recording are outside that proof. Two implementations exercise these steps. There is no formal verification of all transformer operations or of every IEEE rounding decision, no GPU claim, and no proof about unseen prompts. Hashes in the reports identify the recordings and help link stages. They do not authenticate a claim that an execution took place.
 
 ## Reproduce on CPU
@@ -173,7 +197,7 @@ python3 scripts/generation_chart.py qwen-answers/generation.json > qwen-answers/
 python3 scripts/generation_chart.py qwen-answers/bits.json > qwen-answers/bits.svg
 ```
 
-[Report generation](../examples/qwen_report.py) rescans every runtime/reference pair with the native checker. With the certificate directories supplied, it regenerates the expected source text from the recorded numbers and compares it byte for byte with the local files. It never executes supplied Lean text. The preceding certificate commands run the kernel checks. The summary alone cannot replace them. Across seven all-control certificates and one bit-impact certificate, this run generated 425 Lean files totaling 1,014,119,788 bytes. Nanoda checked 563 requested theorem roots across the answer runs and 52 in the impact run. These are per-run counts and some theorem names recur.
+[Report generation](../examples/qwen_report.py) rescans every runtime/reference pair with the native checker. With the certificate directories supplied, it regenerates the expected source text from the recorded numbers and compares it byte for byte with the local files. It never executes supplied Lean text. The preceding certificate commands run the kernel checks. The summary alone cannot replace them. Across seven all-control certificates and one bit-impact certificate, this run generated 425 Lean files totaling 1,014,124,544 bytes. Nanoda checked 563 requested theorem roots across the answer runs and 74 in the impact run. These are per-run counts and some theorem names recur.
 
 ## How the two implementations differ
 

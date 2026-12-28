@@ -121,6 +121,9 @@ open Lean SafeTensors
 #print axioms AWQ.Single.Readout.difference
 #print axioms AWQ.Single.Readout.order
 #print axioms AWQ.Single.Readout.margin_bound
+#print axioms AWQ.Single.Readout.rms_terms
+#print axioms AWQ.Single.RMS.endpoints
+#print axioms AWQ.Single.RMS.enclosed
 
 -- Audit all theorems in every imported project module, including private
 -- lemmas. Fail on a project axiom or a transitive dependency outside Lean's

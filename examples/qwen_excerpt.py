@@ -17,6 +17,7 @@ SUITES = (("qwen-generation", 4, ("q_order", "o_order", "v_order", "down_order")
           ("qwen-bits", 3, ("weight_bit", "zero_bit")))
 PRELUDE = """import SafeTensors.AWQBitMatrix
 import SafeTensors.AWQGeneration
+import SafeTensors.AWQRMS
 
 open SafeTensors SafeTensors.AWQ SafeTensors.AWQ.Single SafeTensors.AWQ.Greedy
 namespace PublishedExamples
@@ -30,6 +31,24 @@ def Wins (r : Row 2) (w : Fin 2) :=
 theorem wins (r : Row 2) (ok : r.result.ok = true)
     (stable : (r.record r.result.error).stable = true) : Wins r r.chosen :=
   ⟨(r.winners ok).1, (r.winners ok).2, r.robust ok stable⟩
+
+def Accurate (x y : Row 2) (base alt : RMS) : Prop :=
+  RMS.Epsilon RMS.epsLo 1 ∧ RMS.Epsilon RMS.epsHi 1 ∧
+  ∀ a b : Nat, RMS.Epsilon a b →
+    base.Enclosed ⟨x.runtime 0, x.runtime 1⟩ a b ∧
+    base.Enclosed ⟨x.reference 0, x.reference 1⟩ a b ∧
+    alt.Enclosed ⟨y.runtime 0, y.runtime 1⟩ a b ∧
+    alt.Enclosed ⟨y.reference 0, y.reference 1⟩ a b
+
+theorem accurate (x y : Row 2) (base alt : RMS)
+    (ok : base.check ⟨x.runtime 0, x.runtime 1⟩ = true ∧
+          base.check ⟨x.reference 0, x.reference 1⟩ = true ∧
+          alt.check ⟨y.runtime 0, y.runtime 1⟩ = true ∧
+          alt.check ⟨y.reference 0, y.reference 1⟩ = true) : Accurate x y base alt := by
+  obtain ⟨_,_,_,_,_,_,lo,hi⟩ := RMS.endpoints
+  exact ⟨lo, hi, fun _ _ eps =>
+    ⟨base.enclosed _ ok.1 eps, base.enclosed _ ok.2.1 eps,
+      alt.enclosed _ ok.2.2.1 eps, alt.enclosed _ ok.2.2.2 eps⟩⟩
 """
 
 
@@ -62,20 +81,60 @@ def two_scores(record, a, b):
     return [f32(record["winner_logit"]), f32(record["alternative_logit"])]
 
 
-def comparison(index, original, alternative, left, right, detail):
+def exact_integer(text):
+    if type(text) is not str or not 1 <= len(text) <= 180:
+        raise ValueError("expected a bounded decimal integer")
+    n = int(text)
+    if text != str(n):
+        raise ValueError("expected a canonical decimal integer")
+    return n
+
+
+def aggregates(index, detail, record):
+    if (record["epsilon"] != 1e-6 or record["epsilon_f32_bits"] != 0x358637BD or
+            record["tolerance"] != 1e-4):
+        raise ValueError("unexpected normalization settings")
+    terms = []
+    for branch, tag, sign in [("correct", "before", 1), ("control", "after", -1)]:
+        fields = record[branch]
+        energy = exact_integer(fields["energy_units"])
+        margin = exact_integer(fields["margin_units"])
+        if energy <= 0 or sign * margin <= 0:
+            raise ValueError("invalid RMS aggregates")
+        terms.append(f"def {tag}{index} : RMS := ⟨3584, {energy}, {margin}⟩\n")
+        # The floating fields are display values. Lean checks the exact integers.
+        ideal = (margin / 2**197) / math.sqrt(energy / (3584 * 2**298) + record["epsilon"])
+        errors = []
+        for impl in ("ort", "transformers"):
+            pair = detail[branch + "_" + impl]
+            observed = sign * (pair["winner_logit"] - pair["alternative_logit"])
+            if fields[impl + "_gap"] != observed:
+                raise ValueError("printed pair gap differs from the scores")
+            errors.append(abs(observed - ideal))
+        if (not math.isclose(fields["normalized_gap"], ideal, rel_tol=1e-13) or
+                not math.isclose(fields["max_abs"], max(errors), abs_tol=1e-14)):
+            raise ValueError("printed RMS values differ from the exact aggregates")
+    names = f"base{index} alt{index} before{index} after{index}"
+    return "".join(terms), f" ∧ Accurate {names}", f",\n    accurate {names} (by decide +kernel)"
+
+
+def comparison(index, original, alternative, left, right, detail, normalized):
     # Align both rows by candidate ID. Index 0 always means the original first token.
     rows = []
     for side, a, b, order in [("correct", left, right, 1), ("control", right, left, -1)]:
         words = [two_scores(detail[side + "_" + run], a, b)[::order] for run in ("ort", "transformers")]
         rows.append(", ".join(f"two {x} {y}" for x, y in words))
+    extra = claim = evidence = ""
+    if normalized is not None:
+        extra, claim, evidence = aggregates(index, detail, normalized)
     return f"""
-def base{index} : Row 2 := ⟨{rows[0]}, 0, 1⟩
+{extra}def base{index} : Row 2 := ⟨{rows[0]}, 0, 1⟩
 def alt{index} : Row 2 := ⟨{rows[1]}, 1, 0⟩
 theorem compare{index} :
     {original}.head? = some {left} ∧ {alternative}.head? = some {right} ∧
-    ({left} : Nat) ≠ {right} ∧ Wins base{index} 0 ∧ Wins alt{index} 1 :=
+    ({left} : Nat) ≠ {right} ∧ Wins base{index} 0 ∧ Wins alt{index} 1{claim} :=
   ⟨rfl, rfl, by decide +kernel, wins base{index} (by decide +kernel) (by decide +kernel),
-    wins alt{index} (by decide +kernel) (by decide +kernel)⟩
+    wins alt{index} (by decide +kernel) (by decide +kernel){evidence}⟩
 """
 
 
@@ -174,7 +233,12 @@ def sources(suites):
     """Only numeric literals and internal identifiers enter generated Lean syntax."""
     lines, roots, changes = [PRELUDE], [], []
     pair_ids = []
-    histories = checks = steps = complete = 0
+    study = suites[1]
+    events = study["impact"]["events"]
+    if len(events) != 2:
+        raise ValueError("expected two bit controls")
+    normalized = {(event["request"], event["mode"]): event["normalization"] for event in events}
+    histories = checks = steps = complete = rms_pairs = 0
     for data, (_, count, modes) in zip(suites, SUITES, strict=True):
         if (data["revision"] != REVISION or data["model"] != "Qwen/Qwen2.5-7B-Instruct-AWQ" or
                 data["max_new_tokens"] != 32 or len(data["requests"]) != count):
@@ -199,7 +263,11 @@ def sources(suites):
                 else:
                     # All published differences are at the first generated position.
                     natural(state["first_change"], 1)
-                    lines.append(comparison(checks, original, key, baseline[0], ids[0], state["comparison"]))
+                    sample = normalized.get((request, mode))
+                    if sample is not None:
+                        rms_pairs += 4
+                    lines.append(comparison(checks, original, key, baseline[0], ids[0],
+                                            state["comparison"], sample))
                     changes.append(dict(request=request, mode=mode, before=baseline[0], after=ids[0]))
                 pair_ids.append(f"({original}, {key})")
                 roots.append(f"compare{checks}")
@@ -215,10 +283,8 @@ theorem coverage :
   decide +kernel
 """)
     roots.append("coverage")
-    study = suites[1]
-    events = study["impact"]["events"]
-    if len(events) != 2:
-        raise ValueError("expected two bit controls")
+    if rms_pairs != 8:
+        raise ValueError("expected eight RMS comparisons")
     for idx, (mode, event) in enumerate(zip(SUITES[1][2], events, strict=True)):
         if (event["mode"] != mode or event["source"] != ("qweight", "qzeros")[idx] or
                 natural(event["request"], 3) != idx or
@@ -231,6 +297,7 @@ theorem coverage :
     lines.append("end PublishedExamples\n")
     summary = {"histories": histories, "steps": steps, "complete": complete, "comparisons": checks,
                "equal": checks - len(changes), "reversals": changes,
+               "normalized_gap_checks": rms_pairs,
                "pairwise_score_words": 8 * len(changes), "conditional_matrix_changes": len(events)}
     return "".join(lines), ["PublishedExamples." + key for key in roots], summary
 
@@ -253,7 +320,7 @@ def replay(output=None):
     summary.update(schema="lean-safetensors/qwen-excerpt-v1", revision=REVISION,
                    roots=roots, declarations=declarations, reports=hashes,
                    source_sha256=hashlib.sha256(code.encode()).hexdigest(),
-                   scope="Two candidates at first changes and symbolic matrix deltas. No full-vocabulary or runtime claim.")
+                   scope="Two candidates at first changes, supplied RMS aggregates and symbolic matrix deltas. No full-vocabulary or runtime claim.")
     if output is not None:
         output.mkdir(mode=0o700, parents=True)
         (output / "PublishedExamples.lean").write_text(code, encoding="utf-8")
@@ -279,6 +346,7 @@ def main():
     for change in result["reversals"]:
         if change["mode"] in ("q_order", "weight_bit", "zero_bit"):
             print(f"  {change['mode']}: token {change['before']} -> {change['after']}")
+    print(f"{result['normalized_gap_checks']} normalized score gaps within 0.0001 using the recorded aggregates")
     print(f"{result['conditional_matrix_changes']} conditional matrix differences, {len(result['roots'])} theorem roots")
     print(result["scope"])
 

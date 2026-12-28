@@ -183,4 +183,38 @@ example (candidate : Nat) (near : shiftProbe.close dualReadout.focus.hidden cand
     ((({dualReadout with replacement := candidate} : Readout).data true).map Feature.lhs).sum <
       ((({dualReadout with replacement := candidate} : Readout).data true).map Feature.rhs).sum :=
   dualReadout.stable_order shiftProbe (by decide +kernel) candidate near
+
+-- The exact clean gap is 2/sqrt(1+0.000001). Consecutive binary32
+-- words straddle the strict 0.0001 tolerance on this normalized gap.
+private def closePair : RMS.Pair := ⟨0x3f80033e, 0xbf800000⟩
+example : (dualReadout.rms false).check closePair = true ∧
+    (dualReadout.rms false).check ⟨0x3f80033f, 0xbf800000⟩ = false ∧
+    (dualReadout.rms false).check ⟨0x7fc00000, 0xbf800000⟩ = false ∧
+    (dualReadout.rms true).check closePair = false ∧
+    (dualReadout.rms true).check ⟨0xbf800000, 0x3f800000⟩ = true ∧
+    (RMS.mk 0 0 1).check closePair = false := by decide +kernel
+
+example : (dualReadout.rms false).Enclosed closePair (RMS.epsLo + RMS.epsHi) 2 :=
+  RMS.enclosed _ _ (by decide +kernel) (by unfold RMS.Epsilon; decide +kernel)
+
+example (a b : Nat) (eps : RMS.Epsilon a b) :
+    (dualReadout.rms true).Enclosed ⟨0xbf800000,0x3f800000⟩ a b :=
+  RMS.enclosed _ _ (by decide +kernel) eps
+
+-- Each epsilon endpoint is essential. Norm factor 128 and classifier difference
+-- 10,000 leave the two adjacent epsilon representations distinguishable here.
+private def boundary (h : Nat) : RMS :=
+  (Readout.mk [] ⟨h, ⟨0,88⟩, ⟨226,112⟩, ⟨0,0⟩⟩ 0 []).rms false
+
+example : (boundary 0x38d1b734).Enclosed ⟨0x47f8c283,0⟩ RMS.epsLo 1 ∧
+    ¬ (boundary 0x38d1b734).Enclosed ⟨0x47f8c283,0⟩ RMS.epsHi 1 ∧
+    (boundary 0x38d1b734).check ⟨0x47f8c283,0⟩ = false := by
+  unfold RMS.Enclosed
+  decide +kernel
+
+example : (boundary 0x38d1b723).Enclosed ⟨0x47f8c26f,0⟩ RMS.epsHi 1 ∧
+    ¬ (boundary 0x38d1b723).Enclosed ⟨0x47f8c26f,0⟩ RMS.epsLo 1 ∧
+    (boundary 0x38d1b723).check ⟨0x47f8c26f,0⟩ = false := by
+  unfold RMS.Enclosed
+  decide +kernel
 end OneDigit
