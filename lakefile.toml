@@ -1,6 +1,11 @@
 name = "lean-safetensors"
 version = "0.1.0"
-defaultTargets = ["SafeTensors"]
+leanOptions = { warningAsError = true }
+defaultTargets = ["SafeTensors", "safetensors-check"]
 
 [[lean_lib]]
 name = "SafeTensors"
+
+[[lean_exe]]
+name = "safetensors-check"
+root = "Main"

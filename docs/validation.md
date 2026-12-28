@@ -1,0 +1,66 @@
+# Validation and scope
+
+[README](../README.md) · [CLI contract](cli.md)
+
+## The model and the implementation
+
+The profile follows the [Safetensors format description](https://github.com/safetensors/safetensors/blob/v0.8.0/README.md#format) and the [Rust 0.8.0 tag](https://github.com/safetensors/safetensors/tree/a406ca3e7a90598be0cd05a50069cb9bf5ef6ba6) on a 64-bit host. Lengths and offsets in Lean are unbounded natural numbers. Overflow is an explicit rejection condition.
+
+| Format rule | Lean artifact |
+|---|---|
+| Eight-byte little-endian length, UTF-8 header, payload | [`Frame.lean`](../SafeTensors/Frame.lean) proves both little-endian round trips, reversibility of frame boundaries and exact length-prefix decoding. The bytes of the JSON region remain opaque in these theorems. |
+| [22 dtype tags and widths](https://github.com/safetensors/safetensors/blob/v0.8.0/safetensors/src/tensor.rs#L810-L890) | [`DType`](../SafeTensors/Model.lean) proves tag round trips and positive bit widths. |
+| [Layout arithmetic](https://github.com/safetensors/safetensors/blob/v0.8.0/safetensors/src/tensor.rs#L626-L664) | [`product?_iff`](../SafeTensors/Model.lean) relates the short-circuit multiplier to all shape-prefix products. `checkSize_iff` checks bit count, byte alignment and exact extent. |
+| Unordered JSON entries | [`validate_iff` and `validate_perm`](../SafeTensors/Check.lean) give acceptance equivalence to `Layout` and invariance under permutation. The first reported error may depend on tie order. |
+| Byte ownership and indexing | [`unique_owner`](../SafeTensors/Access.lean) counts descriptor occurrences. `element_access` bounds the containing byte of each bit of each legal row-major element. |
+| Inclusive range for a nonempty tensor | [`Inspection.absolute_range`](../SafeTensors/File.lean) proves both endpoints lie in the file and the range spans precisely the declared number of bits. |
+| Encoding payloads | [`validate_pack`, `unpack_pack` and `pack_unpack`](../SafeTensors/Payload.lean) cover arbitrary lists of tensor slices. The reverse direction assumes an accepted layout and returns descriptors in physical order. |
+
+The list-based payload codec is a specification and reference implementation. It is separate from the header-only CLI. A file-level `Inspection` contains evidence that its length prefix decodes as claimed, its header fits, and its decoded descriptor list passes `validate` for the remaining length. Completeness applies to the layout check on decoded descriptors. It makes no assertion that every possible byte serialization will decode.
+
+### Edge cases that matter
+
+- `[]` has a product of one. A zero dimension makes the tensor empty. Empty intervals may share boundaries, including at the end of the payload. An empty marker strictly inside a nonempty interval fails the Rust-style cursor rule.
+- Sorting by `(start,end)` puts empty intervals before nonempty ones at the same start. Sorting by start alone can reject valid inputs.
+- Each F4 tensor needs an even element count. Each F6 tensor needs a multiple of four. Padding a fractional last byte is invalid.
+- Every successive product of dimensions and the final product with the bit width must fit a 64-bit unsigned integer. The 0.8.0 order matters. For example, `[2^63,2,0]` fails before reaching zero, while `[0,2^63,2]` has zero elements and passes. The parser also bounds every dimension and offset individually.
+- The maximum header length is 100,000,000 bytes. The checker applies it before requesting the JSON region. A header may consume additional memory for decoded strings and descriptors. The cap is a byte limit on the encoded header.
+
+### Trust boundary
+
+The Lean kernel checks the stated theorems. [The audit](../tests/Axioms.lean) prints dependencies for the main results and checks all project-library theorem dependencies against `propext`, `Classical.choice` and `Quot.sound`. [The check script](../scripts/check.sh) also replays the compiled Lean modules with `leanchecker`. The mathematics does not verify native code generation, operating system behavior, the JSON grammar implementation or the upstream implementation.
+
+The [schema parser](../SafeTensors/Header.lean) accepts the exact three tensor fields in any order, integer dimensions and offsets, and optional string-to-string `__metadata__`. It checks duplicate keys after unescaping. Reserved metadata is separate from tensor names. Missing fields, unknown fields, lone surrogates and duplicate keys fail. The header begins with `{` and only ASCII spaces can follow its closing brace. Standard JSON whitespace is allowed inside. No field permits arbitrary nested values.
+
+There are **six explicit differences** in the pinned corpus where Rust 0.8.0 accepts an input rejected here. They cover leading whitespace, trailing newline, null metadata, repeated metadata key, repeated tensor name and an extra tensor field. The stricter checks avoid silently losing names and metadata. Future versions can differ in additional ways.
+
+Use immutable inputs. The local reader compares file size and modification time before and after its read. This cannot guarantee a stable snapshot if another process changes the file concurrently. For a remote object, pin the object version paired with its size and header. An accepted layout says nothing about tensor values, NaNs, file provenance or whether the model expects those weights.
+
+## Reproducible comparison
+
+The test uses the official [safetensors 0.8.0](https://pypi.org/project/safetensors/0.8.0/) Python wheel with its Rust `deserialize` function, and NumPy 2.3.5. Run `scripts/check.sh --all` in the environment described in the [README](../README.md). The generator, seed and assertions live together in [`tests/differential.py`](../tests/differential.py). All input data is synthetic. No model download is needed.
+
+| Group | Files |
+|---|---:|
+| Complete enumeration of two U8/I8 intervals and payload length, each of five inputs in 0…3 | 1,024 |
+| Each of the 22 dtypes with element counts 0…8 | 198 |
+| Overflow boundaries and malformed or minimal frames | 17 |
+| Mixed layouts with shuffled names, each also truncated, extended and mutated | 512 |
+| Official NumPy serializer with scalar, empty and dense arrays | 32 |
+| **Shared-profile decisions** | **1,783** |
+| Intentional strict-profile differences, recorded separately | 6 |
+
+Observed on x86-64 Linux with Python 3.13.2 and random seed 23294. Both readers accepted 364 shared-profile files and rejected 1,419. For every accepted file the test takes the reported absolute offsets, slices the input bytes, and compares them to the Rust outputs by tensor name. All 1,175 slices, shapes and dtypes agreed. Finite differential tests check the adapters and the chosen interpretation of the spec. They do not establish universal Rust equivalence.
+
+## How many bytes are read?
+
+`python3 scripts/io_probe.py` measures the Linux process with `strace` filtered to one generated sparse file at a time. Files have one or 16,384 tensors and a logical payload of 8 or 64 GiB. The probe rejects unexpected memory mappings and checks the total returned by read syscalls. It needs a filesystem supporting large sparse files and permission to trace a child process.
+
+| Payload | Tensors | Prefix + header requested | Bytes returned by read syscalls |
+|---:|---:|---:|---:|
+| 8 GiB | 1 | 96 | 4,096 |
+| 64 GiB | 1 | 96 | 4,096 |
+| 8 GiB | 16,384 | 1,524,752 | 1,527,808 |
+| 64 GiB | 16,384 | 1,572,848 | 1,572,864 |
+
+This sample used Linux 5.14 on x86-64 and strace 5.18. The standard library buffers reads, so the OS can return part of a final block beyond the requested header. The table measures process reads without estimating physical storage traffic or throughput. Decimal offsets can make the header larger for bigger files. No memory allocation depends on the logical payload length.

@@ -7,6 +7,8 @@ open Lean SafeTensors
 #print axioms unique_owner
 #print axioms element_access
 #print axioms range_safe
+#print axioms Inspection.absolute_range
+#print axioms Inspection.absolute_element
 #print axioms readLength_sound
 #print axioms split_frame
 #print axioms frame_split
