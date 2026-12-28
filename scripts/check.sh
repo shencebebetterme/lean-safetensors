@@ -10,7 +10,7 @@ lake build
 lake env lean -DwarningAsError=true tests/Layout.lean
 lake env lean -DwarningAsError=true tests/AWQ.lean
 lake env lean -DwarningAsError=true tests/Axioms.lean
-lake env leanchecker SafeTensors Main --verbose
+lake env leanchecker SafeTensors Main AwqCheck --verbose
 if [[ ${1:-} != "--lean" ]]; then
   python3 tests/cli.py
   python3 tests/index.py
@@ -22,4 +22,5 @@ if [[ ${1:-} == "--all" ]]; then
   python3 tests/differential.py
   python3 tests/rows.py
   python3 tests/shard_writer.py
+  python3 tests/awq.py
 fi

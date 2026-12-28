@@ -8,3 +8,4 @@ import SafeTensors.Rows
 import SafeTensors.Certificate
 import SafeTensors.AWQLayout
 import SafeTensors.AWQCertificate
+import SafeTensors.AWQGroup

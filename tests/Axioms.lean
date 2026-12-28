@@ -56,6 +56,15 @@ open Lean SafeTensors
 #print axioms AWQ.Witness.differences_eq
 #print axioms AWQ.Witness.basis_output
 #print axioms AWQ.Projection.placed_layout
+#print axioms AWQ.Group.covers
+#print axioms AWQ.Group.accepted
+#print axioms AWQ.Group.initializers
+#print axioms AWQ.Group.preserves
+#print axioms AWQ.Group.identity
+#print axioms AWQ.Group.all_ones
+#print axioms AWQ.Group.naive_output
+#print axioms AWQ.Group.same_bits_iff
+#print axioms AWQ.Group.errorCount_eq
 
 -- Audit all theorems in every imported project module, including private
 -- lemmas. Fail on a project axiom or a transitive dependency outside Lean's

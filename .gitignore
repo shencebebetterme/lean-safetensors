@@ -3,3 +3,10 @@
 __pycache__/
 *.pyc
 *.safetensors
+# Runtime probes embed raw or converted checkpoint weights.
+*.onnx
+capture.json
+AwqInputs.lean
+/awq-run/
+/awq-offline/
+/local-awq/
