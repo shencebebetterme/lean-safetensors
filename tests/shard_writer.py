@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 
 from huggingface_hub import split_state_dict_into_shards_factory
@@ -9,6 +10,9 @@ import numpy as np
 from safetensors.numpy import save_file
 
 from cli import invoke
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples"))
+from certify import certify
 
 
 def exercise(folder, limit):
@@ -34,6 +38,11 @@ def exercise(folder, limit):
         assert entry["shard"] == parts.tensor_to_filename[name]
         lo, hi = entry["file_offsets"]
         assert (folder / entry["shard"]).read_bytes()[lo:hi] == state[name].tobytes()
+    if limit == 256:
+        audited = certify(folder / "certificate", index=path)
+        assert audited["shard_count"] == len(parts.filename_to_tensors)
+        assert audited["tensor_count"] == len(state)
+        assert audited["declared_size"] == audited["data_bytes"] == row["data_bytes"]
     return row["shard_count"], len(row["tensors"])
 
 

@@ -8,6 +8,8 @@
 
 首次联网时可运行 `python3 examples/hub.py qwen7b --save-headers qwen.headers.json`。之后用 `python3 examples/hub.py qwen7b --from-headers qwen.headers.json --tensor model.embed_tokens.weight --rows 42 1` 离线重做完整检查，并计算一行的请求区间。[记录格式和校验值](docs/hub.md#check-once-online-and-replay-offline)可用于核对实验版本。模型参数值及服务器报告的文件长度仍需通过其他渠道确认。
 
+**模型发布时可以保留一份可复核的布局证书。** 构建后，运行 `python3 examples/certify.py --index /models/run/model.safetensors.index.json --output checked-release` 检查自己的分片模型。对上述记录运行 `python3 examples/certify.py --from-headers qwen.headers.json --output checked-qwen`，还会证明 152,064 个嵌入矩阵行各自的最小读取区间和逐字节归属。证书由 Lean 与 Nanoda 独立复核，以解码后的描述符为起点。[证明范围和重放步骤](docs/certificates.md)说明了哪些信息仍需外部确认。
+
 ![Qwen2.5-7B-Instruct 的 4 个文件共约 15.23 GB，核对 339 个张量的索引、前缀和头部合计 66,616 字节。](docs/qwen-shards.svg)
 
 ## 一分钟演示

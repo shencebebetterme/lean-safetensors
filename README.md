@@ -8,6 +8,8 @@ A [field check on Qwen2.5-7B-Instruct](docs/shards.md) matched **339 weights acr
 
 [Save the metadata once](docs/hub.md#check-once-online-and-replay-offline) with `--save-headers qwen.headers.json`. Use `--from-headers qwen.headers.json` to replay the full layout and plan new ranges without a network connection.
 
+[Generate a Lean certificate for a model release](docs/certificates.md). The local command accepts a Hugging Face sharded export. The Qwen example also proves the minimal request and byte ownership for every one of the 152,064 embedding rows.
+
 ![Four Qwen2.5-7B-Instruct shards total 15.23 GB. The 339 layout entries and index take 66,616 bytes to check.](docs/qwen-shards.svg)
 
 ## Run the demo
@@ -44,6 +46,7 @@ Lean proves that **every byte in this range contains a bit from a selected eleme
 
 ```sh
 check=.lake/build/bin/safetensors-check
+python3 examples/certify.py --index ./incoming/model.safetensors.index.json --output checked-release
 "$check" --json -- ./incoming/*.safetensors
 "$check" --tensor model.embed_tokens.weight model.safetensors
 "$check" --tensor packed --rows 1 1 sample/packed.safetensors

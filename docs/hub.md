@@ -33,6 +33,8 @@ The pinned recording measured 89,462 bytes after Base64 encoding and JSON framin
 
 On replay, `offline` is true. The URLs identify the pinned source, and byte counters describe the recorded metadata. No HTTP request is made. The reader accepts a bounded canonical record for this preset. Compare the digest above to identify this specific recording. A structurally valid alternative may still pass a layout check. Neither the stored size nor the claimed source can be authenticated from the file alone.
 
+Use [the certificate generator](certificates.md) to obtain a Lean proof over these decoded descriptors, including every embedding row and the exact inventory of the four shards.
+
 ## One embedding row
 
 The [pinned Qwen2.5-7B-Instruct index](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct/blob/a09a35458c702b33eeacc393d103063234e8bc28/model.safetensors.index.json) places `model.embed_tokens.weight` in `model-00001-of-00004.safetensors`. Reproduce a row plan after checking the entire index and all four layouts.

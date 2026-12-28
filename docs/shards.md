@@ -39,6 +39,8 @@ Every referenced filename is opened once. Its complete layout must pass the sing
 
 With `--json`, each index gets one line with `schema` equal to `lean-safetensors/index-v1` and `source` equal to `index`. Success includes `index_bytes`, `shard_count`, `tensor_count`, `data_bytes`, `declared_size` (or `null`) and `requested_bytes`. The latter counts the index and all length prefixes and headers. `--list` and `--tensor NAME` add the same tensor records as single-file mode plus `shard`. All file offsets and ranges are local to that shard.
 
+With `--list`, the response also includes `bindings` as a list of declared name/filename pairs, and `shards` with per-file summaries and the eight original `length_bytes`. The [certificate generator](certificates.md) checks the decoded index against the physical inventory without reopening a shard.
+
 Add `--rows START COUNT` to select a [range of rows](cli.md#first-axis-row-plans) within the named tensor. For example,
 
 ```sh

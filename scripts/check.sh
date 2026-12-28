@@ -14,6 +14,7 @@ if [[ ${1:-} != "--lean" ]]; then
   python3 tests/cli.py
   python3 tests/index.py
   python3 tests/hub.py
+  python3 tests/certificates.py
   python3 examples/demo.py
 fi
 if [[ ${1:-} == "--all" ]]; then

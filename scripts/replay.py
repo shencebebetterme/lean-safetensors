@@ -61,25 +61,31 @@ def confirm(stream, requested):
         raise ValueError("missing theorem records: " + ", ".join(".".join(t) for t in sorted(missing)))
 
 
+def replay(module, roots, run=invoke):
+    """Run independent replay on the library or a newly generated certificate."""
+    with tempfile.TemporaryDirectory() as tmp:
+        config = Path(tmp) / "nanoda.json"
+        config.write_text(json.dumps(CONFIG), encoding="utf-8")
+        with tempfile.TemporaryFile() as stream:
+            run("leanexport", module, "--", *roots, stdout=stream)
+            stream.seek(0)
+            confirm(stream, roots)
+            stream.seek(0)
+            result = run("nanoda_bin", str(config), stdin=stream).decode()
+    match = re.search(r"Checked ([0-9]+) declarations with no errors", result)
+    if not match or int(match[1]) < len(roots):
+        raise SystemExit(f"Incomplete Nanoda replay: {result[-1000:]}")
+    print(f"{module}: confirmed {len(roots)} theorem records including generated lemmas")
+    print(f"Nanoda: {match[0]} (including transitive dependencies)")
+    return int(match[1])
+
+
 def main():
     out = invoke("lean", "-DwarningAsError=true", "tests/ReplayRoots.lean")
     roots = sorted(out.decode().splitlines())
     if not roots or any(not name.startswith(MODULE + ".") for name in roots):
         raise SystemExit("expected fully qualified project theorem names")
-    with tempfile.TemporaryDirectory() as tmp:
-        config = Path(tmp) / "nanoda.json"
-        config.write_text(json.dumps(CONFIG), encoding="utf-8")
-        with tempfile.TemporaryFile() as stream:
-            invoke("leanexport", MODULE, "--", *roots, stdout=stream)
-            stream.seek(0)
-            confirm(stream, roots)
-            stream.seek(0)
-            result = invoke("nanoda_bin", str(config), stdin=stream).decode()
-    match = re.search(r"Checked ([0-9]+) declarations with no errors", result)
-    if not match or int(match[1]) < len(roots):
-        raise SystemExit(f"Incomplete Nanoda replay: {result[-1000:]}")
-    print(f"{MODULE}: confirmed {len(roots)} theorem records including generated lemmas")
-    print(f"Nanoda: {match[0]} (including transitive dependencies)")
+    replay(MODULE, roots)
 
 
 if __name__ == "__main__":

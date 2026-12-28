@@ -335,10 +335,14 @@ private def reportIndex (opts : CliOptions) (path : String) (r : Shards.Bundle) 
         [("tensors", toJson (selected.map fun (s, t) =>
           Json.mkObj (shardField s.filename ++ tensorFields s.file.headerBytes t rows)))]
       else []
-    let captures := if opts.shardSizes.isEmpty then [] else
+    -- Keep the declared bindings separate from the observed rows. A consumer
+    -- can replay both as a certificate without reopening any of the files.
+    let inventory := if opts.list then [("bindings", toJson r.index.weights)] else []
+    let files := if !opts.list && opts.shardSizes.isEmpty then [] else
       [("shards", toJson (r.shards.map fun s =>
-        Json.mkObj (shardField s.filename ++ fileSummary s.file)))]
-    IO.println (Json.mkObj (common opts path true ++ summary ++ extra ++ captures)).compress
+        Json.mkObj (shardField s.filename ++ fileSummary s.file ++
+          [("length_bytes", toJson (s.file.lengthBytes.map UInt8.toNat))])))]
+    IO.println (Json.mkObj (common opts path true ++ summary ++ extra ++ inventory ++ files)).compress
   else
     IO.println s!"OK {Json.renderString path}  {source opts}  shards={r.shards.length}  tensors={r.index.weights.length}  payload={data} B"
     for (s, t) in selected do
