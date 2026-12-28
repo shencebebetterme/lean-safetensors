@@ -27,3 +27,5 @@ jobs:
       - run: scripts/check.sh --all
       - name: Check offline HTTP range handling and the four-shard example
         run: python3 tests/hub.py
+      - name: Replay exported theorem proofs with Nanoda
+        run: python3 scripts/replay.py
