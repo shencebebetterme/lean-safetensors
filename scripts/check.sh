@@ -24,5 +24,6 @@ if [[ ${1:-} == "--all" ]]; then
   python3 tests/shard_writer.py
   python3 tests/awq.py
   python3 tests/awq_group.py
+  python3 tests/awq_matrix.py
   python3 tests/qwen_layer.py
 fi
