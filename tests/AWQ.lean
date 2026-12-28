@@ -82,3 +82,8 @@ private def inconsistent : Activation.Probe :=
 
 example : pairProbe.check = true ∧ inconsistent.check = false ∧
     inconsistent.converted false = pairProbe.converted false := by decide +kernel
+
+-- The bound of six differences per eight outputs is tight. This uses
+-- the first coordinate of one group with eight distinct centered codes.
+example : dense_errors (groups := 1) (packs := 1) (fun _ _ => sample)
+    (fun _ => basis 0) (fun _ _ => 42) = 6 := by decide +kernel

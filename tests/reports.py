@@ -56,6 +56,19 @@ class Reports(unittest.TestCase):
         h = self.run["hidden"]
         self.assertEqual(h["different_values"], sum(h["different_per_token"]))
 
+    def test_prefix_runs(self):
+        sweep = json.loads((ROOT / "docs/qwen-prefixes.json").read_bytes())
+        for field in ("model", "revision", "token_ids"):
+            self.assertEqual(sweep[field], self.run[field])
+        self.assertEqual(sweep["output"], self.run["query"]["output"])
+        self.assertEqual([case["length"] for case in sweep["prefixes"]], [1, 2, 3, 4])
+        for case in sweep["prefixes"]:
+            n = case["length"]
+            self.assertEqual(case["query_changes"], [2688] * n)
+            self.assertEqual(case["hidden_changes"], [0] + [3584] * (n - 1))
+        q = self.run["query"]
+        self.assertEqual(sweep["prefixes"][-1]["query_at_first_token"], [q["correct"], q["naive"]])
+
     def test_chart(self):
         expected = (ROOT / "docs/qwen-layer.svg").read_bytes()
         ElementTree.fromstring(expected)

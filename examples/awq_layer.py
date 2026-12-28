@@ -22,7 +22,7 @@ import qwen_ort as runtime
 import qwen_reference as reference
 
 
-def effects(good, bad):
+def validate_control(good, bad):
     for key in ("input_norm", "k", "v"):
         if not np.array_equal(good[key].view("<u4"), bad[key].view("<u4")):
             raise ValueError(f"unexpected control change in {key}")
@@ -30,6 +30,13 @@ def effects(good, bad):
     for weights in (a, b):
         if np.any(np.triu(weights, k=1)) or not np.allclose(weights.sum(-1), 1, atol=1e-6):
             raise ValueError("invalid causal attention probabilities")
+        if not np.all(weights[:, 0, 0] == 1):
+            raise ValueError("first query must attend only to the first key")
+
+
+def effects(good, bad):
+    validate_control(good, bad)
+    a, b = good["attention"], bad["attention"]
     h, t, i = map(int, np.unravel_index(np.argmax(np.abs(a - b)), a.shape))
     focus = {"head": h, "token": t, "key": i, "correct": float(a[h, t, i]),
              "naive": float(b[h, t, i]), "correct_row": a[h, t].tolist(), "naive_row": b[h, t].tolist()}
@@ -42,6 +49,31 @@ def effects(good, bad):
               "max_abs": float(np.abs(diff).max()), "l2": float(np.linalg.norm(diff)),
               "relative_l2": float(np.linalg.norm(diff) / np.linalg.norm(x.astype(np.float64)))}
     return focus, hidden
+
+
+def prefixes(layer, column=proof.COLUMN):
+    """Run separately compiled graphs, including the CPU's one-token execution path."""
+    cases = []
+    for length in range(1, len(layer.embeddings) + 1):
+        x = layer.embeddings[:length]
+        raw = runtime.graph(layer.tensors, layer.config, length)
+        good = runtime.run(raw, x)
+        bad = runtime.run(runtime.wrong_query(raw, layer.tensors), x)
+        del raw
+        validate_control(good, bad)
+
+        def changes(key):
+            diff = good[key].view("<u4") != bad[key].view("<u4")
+            return diff.sum(1).tolist()
+
+        query, hidden = changes("q"), changes("hidden")
+        if query[0] == 0 or hidden[0] != 0 or (length > 1 and not any(hidden[1:])):
+            raise ValueError("unexpected causal control result")
+        cases.append({"length": length, "query_changes": query, "hidden_changes": hidden,
+                      "query_at_first_token": [float(state["q"][0, column]) for state in (good, bad)]})
+    return {"model": cap.MODEL, "revision": cap.REVISION, "token_ids": data.IDS,
+            "onnxruntime": ort.__version__, "provider": "CPUExecutionProvider",
+            "output": column, "prefixes": cases}
 
 
 def execute(layer, work):
@@ -135,11 +167,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", nargs="?", choices=["qwen7b"], help="capture and run layer 0")
     parser.add_argument("--from-capture", type=Path, help="offline layer capture directory")
-    parser.add_argument("--output", type=Path, required=True, help="a new results directory")
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--output", type=Path, help="a new results directory")
+    action.add_argument("--prefixes", action="store_true", help="offline CPU comparison of prefix lengths 1–4")
     args = parser.parse_args()
     if bool(args.model) == bool(args.from_capture):
         parser.error("choose either qwen7b or --from-capture DIR")
+    if args.prefixes and not args.from_capture:
+        parser.error("--prefixes requires an offline --from-capture directory")
     try:
+        if args.prefixes:
+            print(json.dumps(prefixes(data.load(args.from_capture)), indent=2))
+            return
         result = audit(args.output, recording=args.from_capture)
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, http.client.HTTPException,
             subprocess.TimeoutExpired) as exc:

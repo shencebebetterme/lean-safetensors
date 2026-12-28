@@ -30,6 +30,25 @@ python3 scripts/awq_chart.py awq-layer/audit.json > attention.svg
 
 **数据和许可。** 这是需要主动运行的实权重实验。脚本通过 HTTPS 下载 [Qwen2.5-7B-Instruct-AWQ 的固定版本](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-AWQ/tree/b25037543e9394b818fdfca67ab2a00ecc7dd641)，该版本采用 [Apache 2.0 许可](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-AWQ/blob/b25037543e9394b818fdfca67ab2a00ecc7dd641/LICENSE)。联网结果目录约为 256 MiB，还需额外临时及离线重放空间。`capture/`、`layer.onnx`、`q_proj.safetensors`、`states.safetensors` 和生成的 Lean 源文件含有原始权重、重排权重或激活值。请按模型许可和本地访问要求保管。常规 `safetensors-check` 头部检查以及 CI 都不下载模型参数。
 
+## 回归测试怎样发现问题
+
+```sh
+python3 examples/awq_layer.py --from-capture awq-layer/capture --prefixes
+```
+
+可选的[前缀实验](qwen-prefixes.json)用同一份记录，为长度 1、2、3、4 的文本分别构建并执行两个 ONNX 图，覆盖 CPU 上单词元的执行路径。该命令不下载模型，只报告实测差异。下表按词元统计两种转换输出的 F32 位模式不同的分量数。
+
+| 输入前缀 | 每个词元的查询差异数 | 每个词元的最终隐藏分量差异数 |
+|---|---|---|
+| `Lean` | 2,688 | **0** |
+| `Lean verifies` | 2,688 · 2,688 | 0 · **3,584** |
+| `Lean verifies AI` | 2,688 · 2,688 · 2,688 | 0 · 3,584 · 3,584 |
+| `Lean verifies AI.` | 2,688 · 2,688 · 2,688 · 2,688 | 0 · 3,584 · 3,584 · 3,584 |
+
+这个案例只需两个词元就能在层输出发现问题。控制组首词元的 509 号查询分量在单词元图中为 −19.7704868，四词元图中为 −19.7704716，两者有微小差异。下文的具体查询证书对应四词元运行。
+
+查询输出有 448 个八通道字。[`dense_fixed` 和 `dense_limit`](../SafeTensors/AWQOrder.lean)证明，对这种置换错误，任意输入组数、任意整数缩放的激活向量，在偏置保持不变时，精确查询投影最多有 **448 × 6 = 2,688** 个分量发生变化。四次实测的每个位置都达到这个数量。该上界针对精确查询计算。注意力和后续稠密投影能将变化传播到全部输出坐标。
+
 ## 读取了哪些数据
 
 [采集脚本](../examples/qwen_data.py)固定版本号、各文件长度和 SHA-256 摘要。在线和离线两种方式都检查了两个分片全部 731 个张量的归属。脚本使用原始 `tokenizer.json`，不套聊天模板，也不添加特殊词元。四个词元 ID 为 `[48762, 87856, 15235, 13]`，能解码回原文。根据头部校验读取区间后，长区间按每次最多 8 MiB 请求。单组实验直接复用其中的字节。

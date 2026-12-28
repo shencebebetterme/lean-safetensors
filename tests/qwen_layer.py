@@ -61,6 +61,15 @@ class Decoder(unittest.TestCase):
         self.assertEqual(hidden["different_per_token"][0], 0)
         self.assertGreater(hidden["different_values"], 0)
 
+    def test_separate_prefix_runs(self):
+        report = awq_layer.prefixes(tiny(), column=13)
+        self.assertEqual([row["length"] for row in report["prefixes"]], [1, 2, 3, 4])
+        for row in report["prefixes"]:
+            self.assertGreater(row["query_changes"][0], 0)
+            self.assertEqual(row["hidden_changes"][0], 0)
+            self.assertEqual(len(row["hidden_changes"]), row["length"])
+            self.assertTrue(all(count > 0 for count in row["hidden_changes"][1:]))
+
     def test_partial_group_and_invalid_scales(self):
         t, name = tiny().tensors, data.QUERY
         invalid = t[name + ".qweight"][:128]

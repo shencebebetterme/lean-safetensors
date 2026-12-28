@@ -107,4 +107,51 @@ theorem Group.error_limit {n : Nat} (g : Group n) (ok : g.failure = none) :
   have := errors_bound (g.source p) (odd b)
   omega
 
+/-- Exact output of one pack, after adding all input groups and a shared
+bias. Each row of the activation may be any integer-scaled vector. -/
+def dense {groups : Nat} (s : Fin groups → Source) (x : Fin groups → K → Int)
+    (bias : J → Int) (bad : Bool) (j : J) : Int :=
+  bias j + ((List.finRange groups).map fun i =>
+    dot (x i) (repackWith (order bad) (s i)).coeff j).sum
+
+theorem dense_fixed {groups : Nat} (s : Fin groups → Source) (x : Fin groups → K → Int)
+    (bias : J → Int) (j : J) (endpoint : j.val = 0 ∨ j.val = 7) :
+    dense s x bias false j = dense s x bias true j := by
+  have eq : slot j = j := by
+    apply Fin.ext
+    simp only [slot]
+    omega
+  simp [dense, order, dot, Target.coeff, Target.code, repackWith, eq]
+
+def dense_errors {groups packs : Nat} (s : Fin packs → Fin groups → Source)
+    (x : Fin groups → K → Int) (bias : Fin packs → J → Int) : Nat :=
+  ((List.finRange packs).map fun p =>
+    ((List.finRange 8).map fun j =>
+      disagreement (dense (s p) x (bias p) false j) (dense (s p) x (bias p) true j)).sum).sum
+
+/-- At most six of eight output channels per pack can differ, even after
+summing many groups, for every choice of activation and unchanged bias. -/
+theorem dense_limit {groups packs : Nat} (s : Fin packs → Fin groups → Source)
+    (x : Fin groups → K → Int) (bias : Fin packs → J → Int) :
+    dense_errors s x bias ≤ packs * 6 := by
+  apply Nat.le_trans (sum_limit _ _ 6 ?_) (by simp)
+  intro p
+  let d := fun j => disagreement (dense (s p) x (bias p) false j)
+    (dense (s p) x (bias p) true j)
+  change (List.map d [0,1,2,3,4,5,6,7]).sum ≤ 6
+  have fixed (j : J) (h : j.val = 0 ∨ j.val = 7) : d j = 0 := by
+    simp [d, disagreement, dense_fixed (s p) x (bias p) j h]
+  have bound (j : J) : d j ≤ 1 := by
+    unfold d disagreement
+    split <;> omega
+  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+    fixed 0 (by decide), fixed 7 (by decide)]
+  have := bound 1
+  have := bound 2
+  have := bound 3
+  have := bound 4
+  have := bound 5
+  have := bound 6
+  omega
+
 end SafeTensors.AWQ

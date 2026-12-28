@@ -30,6 +30,25 @@ The two layer runs produced byte-identical graphs, observations and certificates
 
 **Data handling.** This optional experiment downloads real licensed weights over HTTPS. The pinned [Qwen2.5-7B-Instruct-AWQ release](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-AWQ/tree/b25037543e9394b818fdfca67ab2a00ecc7dd641) carries an [Apache 2.0 license](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-AWQ/blob/b25037543e9394b818fdfca67ab2a00ecc7dd641/LICENSE). Set aside about 256 MiB for the online result plus temporary and replay space. `capture/`, `layer.onnx`, `q_proj.safetensors`, `states.safetensors` and the generated Lean inputs contain original weight data, transformed weights or activations. Keep the directory private according to your model policy. The normal `safetensors-check` CLI and CI never fetch model payloads.
 
+## Which regression test catches the error?
+
+```sh
+python3 examples/awq_layer.py --from-capture awq-layer/capture --prefixes
+```
+
+The optional [prefix study](qwen-prefixes.json) rebuilds **separate ONNX graphs** for prompt lengths 1, 2, 3 and 4. This also exercises the one-token CPU path. It performs no model download, and reports numerical comparisons only. The count is the number of F32 entries whose bits differ between the two conversions at each token.
+
+| Input prefix | Query changes per token | Final hidden changes per token |
+|---|---|---|
+| `Lean` | 2,688 | **0** |
+| `Lean verifies` | 2,688 · 2,688 | 0 · **3,584** |
+| `Lean verifies AI` | 2,688 · 2,688 · 2,688 | 0 · 3,584 · 3,584 |
+| `Lean verifies AI.` | 2,688 · 2,688 · 2,688 · 2,688 | 0 · 3,584 · 3,584 · 3,584 |
+
+A two-token test suffices to expose this particular failure at the layer output. The one-token control query was −19.7704868, slightly different from the four-token control’s −19.7704716. The measured projection certificate below applies to the four-token run.
+
+There are 448 eight-channel packs. [`dense_fixed` and `dense_limit`](../SafeTensors/AWQOrder.lean) prove that for this permutation error the exact projection can differ in at most **448 × 6 = 2,688** outputs, for any number of input groups, any integer-scaled activation and an unchanged bias. The observed query count equals that bound in every run. This is a bound on the exact query computation. Attention and subsequent dense layers can mix changed channels into every output coordinate.
+
 ## What was actually downloaded?
 
 The [capture adapter](../examples/qwen_data.py) pins the revision, all lengths and SHA-256 digests. Both capture and replay validate all 731 tensor names in two shards. Tokenization uses the original `tokenizer.json` with no chat template or added special tokens. The four IDs `[48762, 87856, 15235, 13]` decode back to the prompt. The reader checks the descriptor ranges before decoding the selected weights. It divides the long runs into HTTP requests of at most 8 MiB. The group experiment reuses a subset of these bytes.

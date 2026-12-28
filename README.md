@@ -6,7 +6,7 @@
 
 ## A valid graph can still get the query wrong
 
-On [Qwen2.5-7B-Instruct-AWQ](docs/layer.md), we deliberately skipped a channel permutation in the query projection. Both graphs loaded and ran. On the four tokens of `Lean verifies AI.`, the first token’s query at output 509 changed from **+20.922 to −19.770**. A test of just the first token’s final hidden vector would have passed. Every component at the three later positions changed.
+On [Qwen2.5-7B-Instruct-AWQ](docs/layer.md), we deliberately skipped a channel permutation in the query projection. Both graphs loaded and ran. On the four tokens of `Lean verifies AI.`, the first token’s query at output 509 changed from **+20.922 to −19.770**. A [one-token test](docs/layer.md#which-regression-test-catches-the-error) changed 2,688 query components and **zero** final hidden values. With two tokens the second hidden vector changed in all 3,584 positions.
 
 ![The last token's attention to itself in head 4 rose from 2.26% to 84.51% when only Q packing changed.](docs/qwen-layer.svg)
 

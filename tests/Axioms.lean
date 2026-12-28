@@ -69,6 +69,8 @@ open Lean SafeTensors
 #print axioms AWQ.harmless_iff
 #print axioms AWQ.errors_bound
 #print axioms AWQ.Group.error_limit
+#print axioms AWQ.dense_fixed
+#print axioms AWQ.dense_limit
 #print axioms AWQ.Field.digit_spec
 #print axioms AWQ.Matrix.conversion
 #print axioms AWQ.Matrix.zero_pair

@@ -1,0 +1,79 @@
+{
+  "model": "Qwen/Qwen2.5-7B-Instruct-AWQ",
+  "revision": "b25037543e9394b818fdfca67ab2a00ecc7dd641",
+  "token_ids": [
+    48762,
+    87856,
+    15235,
+    13
+  ],
+  "onnxruntime": "1.24.4",
+  "provider": "CPUExecutionProvider",
+  "output": 509,
+  "prefixes": [
+    {
+      "length": 1,
+      "query_changes": [
+        2688
+      ],
+      "hidden_changes": [
+        0
+      ],
+      "query_at_first_token": [
+        20.92197036743164,
+        -19.77048683166504
+      ]
+    },
+    {
+      "length": 2,
+      "query_changes": [
+        2688,
+        2688
+      ],
+      "hidden_changes": [
+        0,
+        3584
+      ],
+      "query_at_first_token": [
+        20.92197036743164,
+        -19.770471572875977
+      ]
+    },
+    {
+      "length": 3,
+      "query_changes": [
+        2688,
+        2688,
+        2688
+      ],
+      "hidden_changes": [
+        0,
+        3584,
+        3584
+      ],
+      "query_at_first_token": [
+        20.92197036743164,
+        -19.770471572875977
+      ]
+    },
+    {
+      "length": 4,
+      "query_changes": [
+        2688,
+        2688,
+        2688,
+        2688
+      ],
+      "hidden_changes": [
+        0,
+        3584,
+        3584,
+        3584
+      ],
+      "query_at_first_token": [
+        20.92197036743164,
+        -19.770471572875977
+      ]
+    }
+  ]
+}
