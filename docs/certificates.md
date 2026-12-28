@@ -12,7 +12,9 @@ python3 examples/certify.py --index /models/run/model.safetensors.index.json \
   --output /tmp/checked-model
 ```
 
-The [generator](../examples/certify.py) runs the compiled checker once with `--json --index --list`. It obtains two independent lists from the same inspection. One is the declared weight map. The other contains the actual tensor descriptors in physical file order. The generator encodes proofs as source, compiles them with Lean, reruns `leanchecker` and confirms each exported theorem is present before independent replay with Nanoda. It writes verified source and `audit.json` after those steps pass. No model runtime or weight payload is needed. An invalid index or failed proof returns a nonzero exit status.
+The generator and CLI look for shard files beside the **supplied index path**. If `release/index.json` is a symbolic link to `../shared/index.json`, then the binding `"t": "part.safetensors"` refers to `release/part.safetensors`. That shard must be a regular file. A missing, truncated or symlinked shard there fails the check even when the shared directory contains a complete copy.
+
+The [generator](../examples/certify.py) runs the compiled checker once with `--json --index --list -- INDEX`. It obtains two independent lists from the same inspection. One is the declared weight map. The other contains the actual tensor descriptors in physical file order. The generator encodes proofs as source, compiles them with Lean, reruns `leanchecker` and confirms each exported theorem is present before independent replay with Nanoda. It writes verified source and `audit.json` after those steps pass. No model runtime or weight payload is needed. An invalid index or failed proof returns a nonzero exit status.
 
 Inspect `Checkpoint.lean` in namespace `CertifiedCheckpoint`.
 
@@ -24,6 +26,8 @@ Inspect `Checkpoint.lean` in namespace `CertifiedCheckpoint`.
 | `total` | When the index supplies `metadata.total_size`, the sum of all tensor byte counts equals that value. This theorem is omitted when the field is absent. |
 
 The [replay lemmas](../SafeTensors/Certificate.lean) keep kernel work small. A successful scan forces physical order, including ties at empty tensors. An increasing sequence of character lists proves uniqueness by checking adjacent pairs. A permutation of consecutive groups relates the lexical and physical orders. Lean checks the permutation, the literal strings and both expanded inventories. A mistaken grouping in the generator cannot establish equality for inconsistent lists.
+
+Tensor names retain their exact Unicode spelling, including combining marks. A visually similar name may denote a distinct tensor. The generator encodes each name as a single Lean string literal, escaping quotes, line breaks, backslashes and control characters. Supplementary Unicode characters such as emoji remain single scalars. Lean checks each spelling against a separate character list. [The regression tests](../tests/shard_writer.py) also replay a five-shard Hugging Face export whose Chinese tensor names alternate between shards in lexical order.
 
 ## The four-shard Qwen case
 

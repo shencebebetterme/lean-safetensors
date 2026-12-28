@@ -97,7 +97,7 @@ def run_check(path, options, tensor, list_all, rows=None):
         cmd.extend(["--tensor", tensor])
     if rows is not None:
         cmd.extend(["--rows", str(rows[0]), str(rows[1])])
-    p = subprocess.run([*cmd, path], text=True, capture_output=True, timeout=60)
+    p = subprocess.run([*cmd, "--", path], encoding="utf-8", capture_output=True, timeout=60)
     if p.returncode not in (0, 1):
         raise RuntimeError(f"checker failed ({p.returncode}): {p.stderr[:300]}")
     return json.loads(p.stdout)

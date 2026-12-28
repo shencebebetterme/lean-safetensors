@@ -18,19 +18,30 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from replay import replay
 
 QWEN_SHA256 = "cdfc5310172fd41fa100c2003275a3447f322fd3ffd3ded0c383ade4e1caec4e"
+LITERAL_CHAR = re.compile(r"[A-Za-z0-9._/-]")
 
 
 def chars(text):
-    """Only literal safe characters and numeric code points enter the Lean source."""
+    """An independent character list lets the kernel check each literal's spelling."""
     def literal(c):
-        return f"'{c}'" if re.fullmatch(r"[A-Za-z0-9._/-]", c) else f"Char.ofNat {ord(c)}"
+        return f"'{c}'" if LITERAL_CHAR.fullmatch(c) else f"Char.ofNat {ord(c)}"
     return "[" + ", ".join(map(literal, text)) + "]"
 
 
 def string(text):
-    if re.fullmatch(r"[A-Za-z0-9._/-]*", text):
-        return f'"{text}"'
-    return "String.ofList " + chars(text)
+    """Emit one Lean string literal, keeping inventory equality cheap for Nanoda."""
+    def escape(c):
+        n = ord(c)
+        if 0xD800 <= n <= 0xDFFF:
+            raise ValueError("expected a Unicode scalar value in a name")
+        # Lean's four-digit escape cannot encode a supplementary scalar as
+        # a surrogate pair. No supplementary character can delimit a string.
+        if n > 0xFFFF or LITERAL_CHAR.fullmatch(c):
+            return c
+        # Includes double quotes, backslashes, line breaks and control codes.
+        return f"\\u{n:04x}"
+
+    return '"' + "".join(map(escape, text)) + '"'
 
 
 def descriptor(t):
@@ -160,7 +171,9 @@ def certify(output, *, index=None, capture=None):
             path.write_bytes(data)
             report = hub.sharded_example(list_all=True, from_headers=path)
     else:
-        report = hub.run_check(index.resolve(), ["--index"], None, True)
+        # Keep the caller's directory when the index itself is a symbolic
+        # link. The checker resolves shard names next to that index path.
+        report = hub.run_check(index.absolute(), ["--index"], None, True)
     if not report["ok"]:
         raise ValueError(f'{report["code"]}: {report["message"]}')
     files = {"Checkpoint": source(report)}

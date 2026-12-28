@@ -10,6 +10,8 @@
 
 **模型发布时可以保留一份可复核的布局证书。** 构建后，运行 `python3 examples/certify.py --index /models/run/model.safetensors.index.json --output checked-release` 检查自己的分片模型。对上述记录运行 `python3 examples/certify.py --from-headers qwen.headers.json --output checked-qwen`，还会证明 152,064 个嵌入矩阵行各自的最小读取区间和逐字节归属。证书由 Lean 与 Nanoda 独立复核，以解码后的描述符为起点。[证明范围和重放步骤](docs/certificates.md)说明了哪些信息仍需外部确认。
 
+索引可以是符号链接。检查器和证书生成器均在**传入索引路径所在的目录**查找分片。例如，`release/index.json` 指向 `../shared/index.json` 时，分片仍须位于 `release/`，且分片本身必须是普通文件。证书保留张量名的 Unicode 原始拼写，Lean 会逐字核对，外观相似的字符可能对应不同张量。
+
 ![Qwen2.5-7B-Instruct 的 4 个文件共约 15.23 GB，核对 339 个张量的索引、前缀和头部合计 66,616 字节。](docs/qwen-shards.svg)
 
 ## 一分钟演示
