@@ -17,6 +17,22 @@ Use `--list` to build a loading plan for the whole model. Each entry includes th
 python3 examples/hub.py qwen7b --list > /tmp/qwen-ranges.json
 ```
 
+## Check once online and replay offline
+
+For the four-shard preset, save one capture under a new filename. You can repeat the check offline, select another tensor or plan other row ranges. Each replay sends the original index and prefix/header bodies to the compiled Lean checker. It does not reuse a cached verdict.
+
+```sh
+python3 examples/hub.py qwen7b --save-headers qwen.headers.json --list > qwen-live.json
+python3 examples/hub.py qwen7b --from-headers qwen.headers.json --list > qwen-local.json
+python3 examples/hub.py qwen7b --from-headers qwen.headers.json \
+  --tensor model.embed_tokens.weight --rows 42 1
+sha256sum qwen.headers.json
+```
+
+The pinned recording measured 89,462 bytes after Base64 encoding and JSON framing. Its SHA-256 is `cdfc5310172fd41fa100c2003275a3447f322fd3ffd3ded0c383ade4e1caec4e`. The record stores the public model identifier, revision, index, prefixes, headers and reported object sizes. It contains no credentials, redirect URLs or tensor payloads. The writer uses a new file and runs only after a successful check. Keep the recording unchanged, including whitespace.
+
+On replay, `offline` is true. The URLs identify the pinned source, and byte counters describe the recorded metadata. No HTTP request is made. The reader accepts a bounded canonical record for this preset. Compare the digest above to identify this specific recording. A structurally valid alternative may still pass a layout check. Neither the stored size nor the claimed source can be authenticated from the file alone.
+
 ## One embedding row
 
 The [pinned Qwen2.5-7B-Instruct index](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct/blob/a09a35458c702b33eeacc393d103063234e8bc28/model.safetensors.index.json) places `model.embed_tokens.weight` in `model-00001-of-00004.safetensors`. Reproduce a row plan after checking the entire index and all four layouts.

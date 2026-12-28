@@ -3,6 +3,7 @@ import io
 import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -105,13 +106,24 @@ class Ranges(unittest.TestCase):
             with self.assertRaises(ValueError):
                 hub.url_for(*args)
 
+    def test_recording_usage_before_network(self):
+        for args in (["minilm", "--save-headers", "a"], ["owner/model", "--from-headers", "a"],
+                     ["qwen7b", "--filename", "", "--from-headers", "a"],
+                     ["qwen7b", "--save-headers", "a", "--from-headers", "b"]):
+            with patch.object(sys, "argv", ["hub.py", *args]), \
+                    patch.object(hub.urllib.request, "urlopen") as fetch, \
+                    patch.object(sys, "stderr", io.StringIO()), self.assertRaises(SystemExit) as bad:
+                hub.main()
+            self.assertEqual(bad.exception.code, 2)
+            fetch.assert_not_called()
+
 
 class Checkpoint(unittest.TestCase):
     def setUp(self):
         self.mapping = {f"x{i}": f"model-{i:05d}-of-00004.safetensors" for i in range(1, 5)}
         self.index = {"metadata": {"total_size": 4}, "weight_map": self.mapping.copy()}
 
-    def scan(self, index, name="x2", list_all=False, rows=None):
+    def scan(self, index, name="x2", list_all=False, rows=None, save_headers=None):
         def capture(url):
             key = next(k for k, file in self.mapping.items() if url.endswith("/" + file))
             raw = json.dumps({key: {"shape": [1], "dtype": "U8", "data_offsets": [0, 1]}}).encode()
@@ -119,7 +131,52 @@ class Checkpoint(unittest.TestCase):
         raw = index if isinstance(index, bytes) else json.dumps(index).encode()
         with patch.object(hub, "capture", capture), patch.object(
                 hub.urllib.request, "urlopen", return_value=Response(raw, 200)):
-            return hub.sharded_example(name, list_all=list_all, rows=rows)
+            return hub.sharded_example(name, list_all=list_all, rows=rows, save_headers=save_headers)
+
+    def test_recording(self):
+        with tempfile.TemporaryDirectory() as directory:
+            dest = Path(directory) / "capture.json"
+            malformed = b'{"weight_map":{"x":"a.safetensors","x":"b.safetensors"}}'
+            self.assertFalse(self.scan(malformed, save_headers=dest)["ok"])
+            self.assertFalse(dest.exists())
+            remote = self.scan(self.index, rows=(0, 1), save_headers=dest)
+            original = dest.read_bytes()
+            self.assertFalse(remote["offline"])
+            with patch.object(hub.urllib.request, "urlopen", side_effect=AssertionError("network")):
+                local = hub.sharded_example("x2", rows=(0, 1), from_headers=dest)
+                self.assertEqual(local, {**remote, "offline": True})
+                inventory = hub.sharded_example(list_all=True, from_headers=dest)
+                self.assertEqual({t["name"]: t["shard"] for t in inventory["tensors"]}, self.mapping)
+                with self.assertRaises(FileExistsError):
+                    hub.sharded_example(save_headers=dest)
+                self.assertEqual(dest.read_bytes(), original)
+                # Change the saved size and then truncate a header. Both still
+                # have a canonical envelope and must fail in the Lean checker.
+                index, shards = hub.read_capture(dest)
+                key = self.mapping["x1"]
+                body, size = shards[key]
+                for change in ((body, size+1), (body[:-1], size)):
+                    dest.write_bytes(hub.encode_capture(index, {**shards, key: change}))
+                    self.assertFalse(hub.sharded_example(from_headers=dest)["ok"])
+                dest.write_bytes(hub.encode_capture(malformed, shards))
+                self.assertEqual(hub.sharded_example(from_headers=dest)["code"], "duplicate_key")
+
+    def test_malformed_recording(self):
+        with tempfile.TemporaryDirectory() as directory:
+            dest = Path(directory) / "capture.json"
+            self.scan(self.index, save_headers=dest)
+            raw = dest.read_bytes()
+            _, revision = hub.MODELS["qwen7b"]
+            for bad in (raw.replace(revision.encode(), b"0" * 40),
+                        raw.replace(b'"file_bytes": ', b'"file_bytes": true, "bad": '),
+                        raw.replace(b'"index_base64": "', b'"index_base64": "!'),
+                        raw.replace(self.mapping["x2"].encode(), b"../x"),
+                        raw.replace(b'"format": ', b'"format": "x", "format": '),
+                        raw + b"\n", raw[:40], b"1" * (hub.ARCHIVE_LIMIT + 1)):
+                dest.write_bytes(bad)
+                with patch.object(hub.urllib.request, "urlopen") as fetch, self.assertRaises(ValueError):
+                    hub.sharded_example(from_headers=dest)
+                fetch.assert_not_called()
 
     def test_sharded_rows(self):
         report = self.scan(self.index, rows=(0, 1))

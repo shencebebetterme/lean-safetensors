@@ -6,6 +6,8 @@
 
 在 [Qwen2.5-7B-Instruct 实验](docs/shards.md)中，4 个文件总计约 15.23 GB。利用已知的文件长度，加上 **66,616 字节**的索引、长度前缀和头部，检查器核对了 339 个权重的归属及数据区总大小。程序直接检查头部和原始索引。网络响应提供远端文件长度，实验没有下载模型参数。
 
+首次联网时可运行 `python3 examples/hub.py qwen7b --save-headers qwen.headers.json`。之后用 `python3 examples/hub.py qwen7b --from-headers qwen.headers.json --tensor model.embed_tokens.weight --rows 42 1` 离线重做完整检查，并计算一行的请求区间。[记录格式和校验值](docs/hub.md#check-once-online-and-replay-offline)可用于核对实验版本。模型参数值及服务器报告的文件长度仍需通过其他渠道确认。
+
 ![Qwen2.5-7B-Instruct 的 4 个文件共约 15.23 GB，核对 339 个张量的索引、前缀和头部合计 66,616 字节。](docs/qwen-shards.svg)
 
 ## 一分钟演示
