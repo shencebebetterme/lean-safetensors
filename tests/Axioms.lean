@@ -16,6 +16,12 @@ open Lean SafeTensors
 #print axioms unpack_pack
 #print axioms pack_unpack
 #print axioms sum_bytes
+#print axioms coordinates_spec
+#print axioms Index.coordinates_rowMajor
+#print axioms rowMajor_injective
+#print axioms Tensor.locateBit_inverse
+#print axioms Inspection.owner_exists_iff
+#print axioms Inspection.locate_file_bit
 #print axioms Shards.checkMap_iff
 #print axioms Shards.validateIndex_iff
 #print axioms Shards.declared_iff_present

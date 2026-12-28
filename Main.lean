@@ -1,14 +1,16 @@
 import SafeTensors.IndexReader
+import SafeTensors.Locate
 import Lean.Data.Json
 
 open Lean SafeTensors
 
 private def usage :=
-  "Usage: safetensors-check [--json] [--list | --tensor NAME] [--remote-size BYTES | --index] [--] FILE...\n\n" ++
+  "Usage: safetensors-check [--json] [--list | --tensor NAME | --byte OFFSET] [--remote-size BYTES | --index] [--] FILE...\n\n" ++
   "Read the 8-byte prefix and JSON header, then check tensor extents against the file size.\n" ++
   "  --json               Print one JSON object per file, including errors.\n" ++
   "  --list               Include tensors in physical order and inclusive HTTP ranges.\n" ++
   "  --tensor NAME        Report one named tensor after checking the full layout.\n" ++
+  "  --byte OFFSET        Resolve one absolute file byte to row-major coordinates.\n" ++
   "  --remote-size BYTES  Validate one prefix+header capture against the full object size.\n" ++
   "  --index              Check a local weight_map and every referenced sibling shard.\n" ++
   "  --                   Treat all remaining arguments as paths.\n" ++
@@ -19,6 +21,7 @@ private structure CliOptions where
   list : Bool := false
   index : Bool := false
   tensor : Option String := none
+  byte : Option Nat := none
   remoteSize : Option Nat := none
   paths : Array String := #[]
 
@@ -31,6 +34,11 @@ private def parseArgs (opts : CliOptions) : List String → Except String CliOpt
   | "--tensor" :: name :: rest =>
     if opts.tensor.isSome then .error "only one --tensor may be specified"
     else parseArgs { opts with tensor := some name } rest
+  | "--byte" :: value :: rest => do
+    if opts.byte.isSome then throw "only one --byte may be specified"
+    let some n := value.toNat? | throw "--byte expects a nonnegative absolute offset"
+    if n ≥ u64Limit then throw "--byte exceeds the unsigned 64-bit limit"
+    parseArgs { opts with byte := some n } rest
   | "--remote-size" :: value :: rest => do
     if opts.remoteSize.isSome then throw "only one --remote-size may be specified"
     let some n := value.toNat? | throw "--remote-size expects a nonnegative byte count"
@@ -43,7 +51,9 @@ private def parseArgs (opts : CliOptions) : List String → Except String CliOpt
 private def options (args : List String) : Except String CliOptions := do
   let opts ← parseArgs {} args
   if opts.paths.isEmpty then throw "missing file"
-  if opts.list && opts.tensor.isSome then throw "choose --list or --tensor NAME"
+  if opts.list.toNat + opts.tensor.isSome.toNat + opts.byte.isSome.toNat > 1 then
+    throw "choose --list, --tensor NAME or --byte OFFSET"
+  if opts.index && opts.byte.isSome then throw "--byte expects a single-file address space"
   if opts.index && opts.remoteSize.isSome then throw "--index expects local files"
   if opts.remoteSize.isSome && opts.paths.size != 1 then
     throw "--remote-size expects one prefix+header capture"
@@ -164,8 +174,34 @@ private def renderTensor (n : Nat) (t : Tensor) : String :=
   let (lo, hi) := t.fileOffsets n
   s!"{Json.renderString t.name}  {t.dtype.tag} {t.shape}  payload=[{t.lo}, {t.hi})  file=[{lo}, {hi})  {range}"
 
+private structure ByteView where
+  pos : Nat
+  relative : Nat
+  first : Location
+  last : Location
+
+private def byteView (headerBytes pos : Nat) (t : Tensor) : ByteView :=
+  let relative := pos - (t.fileOffsets headerBytes).1
+  ⟨pos, relative, t.locateBit (relative * 8), t.locateBit (relative * 8 + 7)⟩
+
+private def encodeLocation (loc : Location) : Json := Json.mkObj [
+  ("linear", toJson loc.linear), ("indices", toJson loc.indices), ("bit", toJson loc.within)]
+
+private def encodeView (v : ByteView) : Json := Json.mkObj [
+  ("file_offset", toJson v.pos), ("tensor_byte", toJson v.relative),
+  ("first", encodeLocation v.first), ("last", encodeLocation v.last)]
+
 private def report (opts : CliOptions) (path : String) (r : Inspection) : IO Bool := do
   let mut selected : List Tensor := []
+  let mut view : Option ByteView := none
+  if let some pos := opts.byte then
+    let outside : Diagnostic :=
+      ⟨"outside_payload", s!"file byte {pos} lies outside [{8 + r.headerBytes}, {r.fileBytes})",
+        [("file_offset", toJson pos), ("payload_start", toJson (8 + r.headerBytes)),
+         ("file_bytes", toJson r.fileBytes)]⟩
+    let some t := r.owner? pos | return ← reject opts path outside
+    selected := [t]
+    view := some (byteView r.headerBytes pos t)
   if opts.list then selected := byOffset r.tensors
   if let some name := opts.tensor then
     let some t := r.tensors.find? (fun t => t.name == name) | return ← reject opts path (diagnostic (.missing name))
@@ -178,8 +214,11 @@ private def report (opts : CliOptions) (path : String) (r : Inspection) : IO Boo
       ("requested_bytes", toJson (8 + r.headerBytes)), ("data_bytes", toJson r.dataBytes),
       ("tensor_count", toJson r.tensors.length), ("empty_count", toJson empty),
       ("scalar_count", toJson scalar)]
-    let extra := if opts.list || opts.tensor.isSome then
-        [("tensors", toJson (selected.map (fun t => Json.mkObj (tensorFields r.headerBytes t))))]
+    let detail := match view with
+      | some point => [("byte_lookup", encodeView point)]
+      | none => []
+    let extra := if opts.list || opts.tensor.isSome || opts.byte.isSome then
+        [("tensors", toJson (selected.map (fun t => Json.mkObj (tensorFields r.headerBytes t))))] ++ detail
       else []
     IO.println (Json.mkObj (common opts path true ++ summary ++ extra)).compress
   else
@@ -187,6 +226,10 @@ private def report (opts : CliOptions) (path : String) (r : Inspection) : IO Boo
     IO.println s!"OK {Json.renderString path}  {mode}  tensors={r.tensors.length}  empty={empty}  scalar={scalar}  header={r.headerBytes} B  payload={r.dataBytes} B"
     for t in selected do
       IO.println s!"  {renderTensor r.headerBytes t}"
+    if let some point := view then
+      IO.println s!"  file byte {point.pos}  tensor byte {point.relative}"
+      IO.println s!"  first bit  element {point.first.indices} + {point.first.within} bits"
+      IO.println s!"  last bit   element {point.last.indices} + {point.last.within} bits"
   return true
 
 private def reportIndex (opts : CliOptions) (path : String) (r : Shards.Bundle) : IO Bool := do

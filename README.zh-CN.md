@@ -16,10 +16,12 @@ python3 examples/demo.py --output sample
 check=.lake/build/bin/safetensors-check
 "$check" --list sample/valid.safetensors
 "$check" --json --tensor weight sample/valid.safetensors
+"$check" --byte 81 sample/packed.safetensors
 "$check" --index --tensor weight sample/model.safetensors.index.json
 "$check" --remote-size 68719476832 sample/remote.header
 ```
 
+- 存储系统报告某个字节偏移时，`--byte` 可以反查对应张量及多维坐标。示例中绝对偏移 81 对应 F6 张量的两个元素，前 4 位属于 `[0,1]`，后 4 位属于 `[1,0]`。[反向定位定理](SafeTensors/Locate.lean) 证明查询所得坐标可以重建原始位偏移。
 - 正常文件中，`weight` 的相对区间为 `[4,16)`，绝对区间为 `[220,232)`，对应 `Range: bytes=220-231`。空张量无需发出请求。
 - 模拟远端文件只提供 **96 字节**的长度前缀和头部，以及同一对象的总长度。程序据此核验 64 GiB 数据区的布局。
 - 两个合法分片也可能配上过期索引。`sample/misplaced.index.json` 把 `bias` 指向了第二个文件，检查器会报告实际所在的第一个文件。

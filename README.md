@@ -2,7 +2,7 @@
 
 [中文说明](README.zh-CN.md) · [Public checkpoints](docs/hub.md) · [Sharded models](docs/shards.md) · [Verification and evidence](docs/validation.md) · [CLI contract](docs/cli.md)
 
-**Check a checkpoint before loading its weights.** Give the Lean executable a local Safetensors file or a captured header and the full object size. It detects overlapping ranges, gaps, invalid shapes and incomplete downloads. It can also produce the HTTP byte range for one tensor.
+**Check a checkpoint before loading its weights.** Give the Lean executable a local Safetensors file or a captured header and the full object size. It detects overlapping ranges, gaps, invalid shapes and incomplete downloads. It can also produce the HTTP byte range for one tensor or trace a file offset back to the affected elements.
 
 A [field check on Qwen2.5-7B-Instruct](docs/shards.md) matched **339 weights across four shards**. It used **66,616 bytes** of index, prefixes and headers plus the reported lengths of 15.23 GB of files. No model weights, GPU or tensor runtime were needed. The checker verifies layout and ownership. It cannot detect changed weight values.
 
@@ -30,11 +30,14 @@ overlap.safetensors [overlap] "weight" starts at 3, before the preceding end 4
 check=.lake/build/bin/safetensors-check
 "$check" --json -- ./incoming/*.safetensors
 "$check" --tensor model.embed_tokens.weight model.safetensors
+"$check" --byte 81 sample/packed.safetensors
 "$check" --index --json --tensor weight sample/model.safetensors.index.json
 "$check" --json --list --remote-size 68719476832 sample/remote.header
 ```
 
 Use `python3 examples/demo.py --output sample` to keep the example inputs, including `sample/remote.header`. A capture contains the eight-byte prefix and exactly the declared JSON region. The remote length must come from the same immutable object version.
+
+If a storage error points at a byte offset, `--byte` reports the owning tensor and the row-major coordinates at both ends of that byte. Byte 81 of the packed example spans the last four bits of element `[0, 1]` and the first four bits of `[1, 0]`.
 
 The JSON mode emits one result per file. A rejected file or a missing tensor makes the process exit with status `1`. Empty tensors have `http_range: null`. [Usage, error codes and output schema](docs/cli.md) cover integration details.
 
@@ -60,6 +63,7 @@ The checker sorts by both offsets and scans once. The specification quantifies o
 | Are shape, dtype and extent consistent, including 4- and 6-bit packing? | [`checkSize_iff` and `validate_iff`](SafeTensors/Check.lean) |
 | Does each payload byte belong to exactly one tensor occurrence? | [`unique_owner`](SafeTensors/Access.lean) |
 | Can a valid multidimensional index cross the file boundary? | [`Inspection.absolute_element`](SafeTensors/File.lean) covers every bit of a row-major element |
+| Does a byte lookup invert the tensor indexing calculation? | [`Inspection.locate_file_bit` and `Tensor.locateBit_inverse`](SafeTensors/Locate.lean) |
 | Can I use a range with an inclusive end? | [`Inspection.absolute_range`](SafeTensors/File.lean) and [`no_range_iff_empty`](SafeTensors/Access.lean) |
 | Are all weights in the shards named by the index, with no duplicates or extras? | [`Shards.validateIndex_iff`, `declared_iff_present` and `total_size`](SafeTensors/Index.lean) |
 | Can I reconstruct framed bytes and packed tensor slices? | [Framing round trips](SafeTensors/Frame.lean) and [payload round trips](SafeTensors/Payload.lean) |

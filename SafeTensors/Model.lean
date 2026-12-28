@@ -76,22 +76,26 @@ structure Tensor where
 
 abbrev u64Limit : Nat := 2 ^ 64
 
-/-- Include every intermediate product. A zero later in the shape cannot
+/-- Bound every dimension and every intermediate product. A zero later in the shape cannot
 undo an earlier overflow in the v0.8.0 reference reader. -/
 def PrefixesFit (acc : Nat) (dims : List Nat) : Prop :=
+  (∀ d ∈ dims, d < u64Limit) ∧
   ∀ p q : List Nat, p ++ q = dims → acc * p.prod < u64Limit
 
 theorem prefixesFit_nil {a : Nat} : PrefixesFit a [] ↔ a < u64Limit := by
   simp [PrefixesFit]
 
 theorem prefixesFit_cons {a d : Nat} {ds : List Nat} :
-    PrefixesFit a (d :: ds) ↔ a < u64Limit ∧ PrefixesFit (a*d) ds := by
+    PrefixesFit a (d :: ds) ↔ a < u64Limit ∧ d < u64Limit ∧ PrefixesFit (a*d) ds := by
   constructor
-  · intro h
-    refine ⟨by simpa using h [] (d :: ds) rfl, ?_⟩
+  · rintro ⟨dims, h⟩
+    obtain ⟨head, tail⟩ := List.forall_mem_cons.mp dims
+    refine ⟨by simpa using h [] (d :: ds) rfl, head, tail, ?_⟩
     intro p q hp
     simpa [Nat.mul_assoc] using h (d :: p) q (by simp [hp])
-  · rintro ⟨ha, hd⟩ p q hp
+  · rintro ⟨ha, head, tail, hd⟩
+    refine ⟨List.forall_mem_cons.mpr ⟨head, tail⟩, ?_⟩
+    intro p q hp
     cases p with
     | nil => simpa using ha
     | cons e p =>
@@ -100,12 +104,12 @@ theorem prefixesFit_cons {a d : Nat} {ds : List Nat} :
       simpa [Nat.mul_assoc] using hd p q hp
 
 /-- Stop on the first overflowing prefix. No multiplication grows beyond
-128 bits when the parser supplies 64-bit dimensions. -/
+128 bits. Check individual dimensions even after seeing a zero. -/
 def product? (acc : Nat) (dims : List Nat) : Option Nat :=
   if acc < u64Limit then
     match dims with
     | [] => some acc
-    | d :: ds => product? (acc*d) ds
+    | d :: ds => if d < u64Limit then product? (acc*d) ds else none
   else none
 
 theorem product?_iff (acc n : Nat) (ds : List Nat) :
@@ -116,7 +120,9 @@ theorem product?_iff (acc n : Nat) (ds : List Nat) :
     split <;> simp_all [eq_comm] <;> omega
   | cons d ds ih =>
     rw [product?, prefixesFit_cons]
-    split <;> simp_all [Nat.mul_assoc] <;> omega
+    split
+    · split <;> simp_all [Nat.mul_assoc] <;> omega
+    · simp; omega
 
 namespace Tensor
 

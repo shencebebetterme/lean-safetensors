@@ -136,6 +136,37 @@ class Reader(unittest.TestCase):
         self.check(data, "missing_tensor", "--tensor", "missing")
         self.check(data[:-1], "truncated", "--tensor", "scalar")
 
+    def test_byte_lookup(self):
+        header = {
+            "empty": tensor("U64", [0, 2], [0, 0]),
+            "bias": tensor("F32", [], [0, 4]),
+            "six": tensor("F6_E2M3", [2, 2], [4, 7]),
+            "four": tensor("F4", [2, 2], [7, 9]),
+            "tail": tensor("U8", [2, 3, 4], [9, 33]),
+        }
+        widths = {"F32": 32, "F6_E2M3": 6, "F4": 4, "U8": 8}
+        data = frame(header, bytes(range(33)))
+        base = len(data) - 33
+        for offset in (0, 7, base-1, len(data), 2**64-1):
+            self.check(data, "outside_payload", "--byte", str(offset))
+        for name, entry in header.items():
+            lo, hi = entry["data_offsets"]
+            for byte in range(lo, hi):
+                row = self.check(data, None, "--byte", str(base+byte))
+                self.assertEqual(row["tensors"][0]["name"], name)
+                loc = row["byte_lookup"]
+                self.assertEqual(loc["file_offset"], base+byte)
+                self.assertEqual(loc["tensor_byte"], byte-lo)
+                for field, bit in (("first", 0), ("last", 7)):
+                    linear, within = divmod((byte-lo)*8+bit, widths[entry["dtype"]])
+                    n = linear
+                    rev = []
+                    for d in reversed(entry["shape"]):
+                        n, axis = divmod(n, d)
+                        rev.append(axis)
+                    self.assertEqual(loc[field], {"linear": linear, "indices": rev[::-1], "bit": within})
+        self.check(data[:-1], "truncated", "--byte", str(base))
+
     def test_remote_and_sparse(self):
         size = 64 * 1024**3
         header = frame({"embed": tensor("BF16", [2**21, 2**14], [0, size])})
@@ -145,6 +176,9 @@ class Reader(unittest.TestCase):
         self.assertEqual(row["file_bytes"], total)
         self.assertEqual(row["requested_bytes"], len(header))
         self.assertEqual(row["tensors"][0]["http_range"], f"bytes={len(header)}-{total-1}")
+        end = self.check(header, None, "--remote-size", str(total), "--byte", str(total-1))
+        self.assertEqual(end["byte_lookup"]["last"],
+                         {"linear": size//2-1, "indices": [2**21-1, 2**14-1], "bit": 15})
         self.check(header, "truncated", "--remote-size", str(total-1))
         self.check(header, "trailing", "--remote-size", str(total+1))
         self.check(header+b"x", "capture_length", "--remote-size", str(total))
@@ -160,6 +194,8 @@ class Reader(unittest.TestCase):
         self.assertIn("Usage", invoke("--help").stdout)
         self.assertIn("safetensors-check", invoke("--version").stdout)
         for args in [(), ("--unknown",), ("--tensor",), ("--list", "--tensor", "x", "file"),
+                     ("--byte", "-1", "file"), ("--index", "--byte", "20", "file"),
+                     ("--list", "--byte", "5", "file"), ("--tensor", "x", "--byte", "7", "file"),
                      ("--remote-size", str(2**64), "x"), ("--remote-size", "42", "x", "y")]:
             invoke(*args, status=2)
         self.path.write_bytes(frame({}))
@@ -173,6 +209,9 @@ class Reader(unittest.TestCase):
         row = self.check(frame(header, bytes(len(header))))
         self.assertEqual(row["tensor_count"], 20000)
         self.assertNotIn("tensors", row)
+        deep = frame({"wide": tensor("U8", [1]*100_000, [0, 1])}, b"x")
+        row = self.check(deep, None, "--byte", str(len(deep)-1))
+        self.assertEqual(row["byte_lookup"]["last"]["indices"], [0]*100_000)
         self.check(frame(b'{"__metadata__":{"notes":"' + b'a' * 300000 + b'"}}' + b' ' * 200000))
 
 

@@ -25,6 +25,8 @@ def fixtures(directory):
         "empty": {"dtype": "F16", "shape": [0, 3], "data_offsets": [4, 4]},
     }
     valid = frame(header, bytes(range(16)))
+    packed = frame({"packed": {"dtype": "F6_E2M3", "shape": [2, 2],
+                               "data_offsets": [0, 3]}}, bytes(3))
     first = "model-00001-of-00002.safetensors"
     second = "model-00002-of-00002.safetensors"
     shard_one = frame({"bias": header["bias"], "empty": header["empty"]}, bytes(range(4)))
@@ -39,6 +41,7 @@ def fixtures(directory):
     }})
     for name, data in [
         ("valid.safetensors", valid),
+        ("packed.safetensors", packed),
         ("truncated.safetensors", valid[:-1]),
         ("overlap.safetensors", frame(header, bytes(16))),
         ("remote.header", capture),
@@ -63,6 +66,8 @@ def main():
         size = fixtures(directory)
         print("Inspect a small checkpoint and plan byte ranges", flush=True)
         subprocess.run([BIN, "--list", "valid.safetensors"], cwd=directory, check=True)
+        print("\nResolve a packed byte shared by two F6 elements", flush=True)
+        subprocess.run([BIN, "--byte", "81", "packed.safetensors"], cwd=directory, check=True)
         print("\nLocate a weight after checking both local shards and their index", flush=True)
         subprocess.run([BIN, "--index", "--tensor", "weight", "model.safetensors.index.json"],
                        cwd=directory, check=True)

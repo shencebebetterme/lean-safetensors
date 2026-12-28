@@ -13,6 +13,7 @@ The profile follows the [Safetensors format description](https://github.com/safe
 | [Layout arithmetic](https://github.com/safetensors/safetensors/blob/v0.8.0/safetensors/src/tensor.rs#L626-L664) | [`product?_iff`](../SafeTensors/Model.lean) relates the short-circuit multiplier to all shape-prefix products. `checkSize_iff` checks bit count, byte alignment and exact extent. |
 | Unordered JSON entries | [`validate_iff` and `validate_perm`](../SafeTensors/Check.lean) give acceptance equivalence to `Layout` and invariance under permutation. The first reported error may depend on tie order. |
 | Byte ownership and indexing | [`unique_owner`](../SafeTensors/Access.lean) counts descriptor occurrences. `element_access` bounds the containing byte of each bit of each legal row-major element. |
+| Reverse indexing | [`coordinates_spec`, `Index.coordinates_rowMajor` and `Inspection.locate_file_bit`](../SafeTensors/Locate.lean) prove row-major coordinate round trips and reconstruct an absolute packed bit address. |
 | Inclusive range for a nonempty tensor | [`Inspection.absolute_range`](../SafeTensors/File.lean) proves both endpoints lie in the file and the range spans precisely the declared number of bits. |
 | Encoding payloads | [`validate_pack`, `unpack_pack` and `pack_unpack`](../SafeTensors/Payload.lean) cover arbitrary lists of tensor slices. The reverse direction assumes an accepted layout and returns descriptors in physical order. |
 
@@ -23,7 +24,7 @@ The list-based payload codec is a specification and reference implementation. It
 - `[]` has a product of one. A zero dimension makes the tensor empty. Empty intervals may share boundaries, including at the end of the payload. An empty marker strictly inside a nonempty interval fails the Rust-style cursor rule.
 - Sorting by `(start,end)` puts empty intervals before nonempty ones at the same start. Sorting by start alone can reject valid inputs.
 - Each F4 tensor needs an even element count. Each F6 tensor needs a multiple of four. Padding a fractional last byte is invalid.
-- Every successive product of dimensions and the final product with the bit width must fit a 64-bit unsigned integer. The 0.8.0 order matters. For example, `[2^63,2,0]` fails before reaching zero, while `[0,2^63,2]` has zero elements and passes. The parser also bounds every dimension and offset individually.
+- Every successive product of dimensions and the final product with the bit width must fit a 64-bit unsigned integer. The 0.8.0 order matters. For example, `[2^63,2,0]` fails before reaching zero, while `[0,2^63,2]` has zero elements and passes. Both the parser and layout check bound every dimension individually. The parser bounds offsets as well.
 - The maximum header length is 100,000,000 bytes. The checker applies it before requesting the JSON region. A header may consume additional memory for decoded strings and descriptors. The cap is a byte limit on the encoded header.
 
 ### Trust boundary
