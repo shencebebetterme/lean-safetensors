@@ -191,3 +191,17 @@ run_cmd do
 #print axioms BF16.Block.precise
 #print axioms BF16.Block.observed
 #print axioms BF16.Block.count
+
+#print axioms Ties.frame_word
+#print axioms Ties.Record.mapped
+#print axioms Ties.Plan.equivalent_iff
+#print axioms Ties.Plan.counter_complete
+#print axioms Ties.Probe.difference
+#print axioms Ties.Run.derivative
+#print axioms Ties.split_agrees_iff
+#print axioms Ties.Record.split_effect
+#print axioms Ties.Record.refusal
+#print axioms Ties.Record.distinguish
+#print axioms Ties.Record.divergence
+#print axioms Ties.sound
+#print axioms Ties.complete

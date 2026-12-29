@@ -1,6 +1,6 @@
 # Lean Safetensors · Safetensors 模型权重
 
-[English](README.md) · [BF16 → INT8](docs/int8.zh-CN.md) · [完整生成](docs/generation.zh-CN.md) · [首层实验](docs/layer.zh-CN.md) · [AWQ 转换验证](docs/awq.zh-CN.md) · [头部检查](#读取权重前核对文件布局) · [验证范围](docs/validation.md) · [命令行接口](docs/cli.md) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory/blob/main/README.zh-CN.md)
+[English](README.md) · [共享权重](docs/ties.zh-CN.md) · [BF16 → INT8](docs/int8.zh-CN.md) · [完整生成](docs/generation.zh-CN.md) · [首层实验](docs/layer.zh-CN.md) · [AWQ 转换验证](docs/awq.zh-CN.md) · [头部检查](#读取权重前核对文件布局) · [验证范围](docs/validation.md) · [命令行接口](docs/cli.md) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory/blob/main/README.zh-CN.md)
 
 **从模型文件的字节偏移，一直核对到推理引擎使用的量化参数。** `safetensors-check` 检查文件布局并计算最小读取区间。`awq-check` 对照源文件中的 4 位 AWQ 权重与 ONNX Runtime 导出的打包参数，还会核对得分轨迹中的词元选择。`bf16-check` 从 BF16 追溯到 INT8 原图及重排图。三个原生检查器均使用 Lean 4 和标准库实现。
 
@@ -19,6 +19,25 @@
 索引可以是符号链接。检查器和证书生成器均在**传入索引路径所在的目录**查找分片。例如，`release/index.json` 指向 `../shared/index.json` 时，分片仍须位于 `release/`，且分片本身必须是普通文件。证书保留张量名的 Unicode 原始拼写，Lean 会逐字核对，外观相似的字符可能对应不同张量。
 
 ![Qwen2.5-7B-Instruct 的 4 个文件共约 15.23 GB，核对 339 个张量的索引、前缀和头部合计 66,616 字节。](docs/qwen-shards.svg)
+
+## 严格加载成功，一步 SGD 后八个权重全部不同
+
+PyTorch 的词嵌入层和输出头原先共用同一个 `Parameter`。经
+`safetensors.torch.load_model` 严格加载后，[对照模型](examples/ties/split.json)
+的两个参数仍共享底层存储。按名称读出的 16 个初值完全相同，损失也都是 74。
+执行一步带权重衰减的 SGD 后，**八个物理位置的结果全部不同**。
+
+```sh
+lake build
+out=$(mktemp -d)
+python3 -S scripts/ties.py examples/ties/tied.json --write "$out/Tied.lean"
+python3 -S scripts/ties.py examples/ties/tied.json --verify "$out/Tied.lean"
+python3 -S scripts/ties.py examples/ties/split.json  # 返回 1，报告 parameter_identity
+```
+
+[五份 CPU 实测记录](docs/ties.zh-CN.md)还包括一例连梯度和一步 SGD 实测值都未暴露的行视图偏移错误。
+Lean 复核完整内嵌文件、两次执行记录，并判断在[双视图确定性模型](SafeTensors/Ties.lean)中，
+未来每步更新是否一致。离线复验只需 Lean 和 Python 标准库，重新采集才用到 PyTorch 与 Safetensors。
 
 ## 一个舍入比特改变了首词元
 

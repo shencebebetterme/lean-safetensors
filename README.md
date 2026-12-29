@@ -1,6 +1,6 @@
 # Lean Safetensors
 
-[中文说明](README.zh-CN.md) · [BF16 → INT8](docs/int8.md) · [Full generation](docs/generation.md) · [First layer](docs/layer.md) · [AWQ conversion](docs/awq.md) · [Header checks](#check-a-checkpoint-before-loading-its-weights) · [Verification](docs/validation.md) · [CLI](docs/cli.md) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory)
+[中文说明](README.zh-CN.md) · [Tied weights](docs/ties.md) · [BF16 → INT8](docs/int8.md) · [Full generation](docs/generation.md) · [First layer](docs/layer.md) · [AWQ conversion](docs/awq.md) · [Header checks](#check-a-checkpoint-before-loading-its-weights) · [Verification](docs/validation.md) · [CLI](docs/cli.md) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory)
 
 **Check the bytes an inference engine will actually use.** `safetensors-check` verifies file layout and plans minimal reads from a checkpoint. `awq-check` compares 4-bit AWQ weights with packed ONNX Runtime buffers and checks which tokens win in recorded score traces. `bf16-check` traces BF16 parameters into the original and reordered INT8 graph. All three native executables use Lean 4 and the standard library.
 
@@ -17,6 +17,29 @@ A [field check on Qwen2.5-7B-Instruct](docs/shards.md) matched **339 weights acr
 [Generate a Lean certificate for a model release](docs/certificates.md). The local command accepts a Hugging Face sharded export. The Qwen example also proves the minimal request and byte ownership for every one of the 152,064 embedding rows.
 
 ![Four Qwen2.5-7B-Instruct shards total 15.23 GB. The 339 layout entries and index take 66,616 bytes to check.](docs/qwen-shards.svg)
+
+## Strict loading passed, then all eight weights diverged
+
+A PyTorch embedding and output head used the same `Parameter`. After a
+strict `safetensors.torch.load_model`, the [control](examples/ties/split.json)
+had two parameters on the same storage. All 16 named values and the loss of
+74 agreed. One SGD step with weight decay produced different results in
+**all eight storage cells**.
+
+```sh
+lake build
+out=$(mktemp -d)
+python3 -S scripts/ties.py examples/ties/tied.json --write "$out/Tied.lean"
+python3 -S scripts/ties.py examples/ties/tied.json --verify "$out/Tied.lean"
+python3 -S scripts/ties.py examples/ties/split.json  # exits 1 with parameter_identity
+```
+
+[Replay five CPU captures](docs/ties.md), including a misplaced row window
+that even the recorded gradients and SGD step miss. Lean checks the whole
+embedded file, each recorded run and whether all future updates agree in
+the [deterministic two-view model](SafeTensors/Ties.lean). Offline replay
+uses the Lean toolchain and standard Python. The optional capture uses
+PyTorch and Safetensors.
 
 ## One rounding bit changed the first token
 

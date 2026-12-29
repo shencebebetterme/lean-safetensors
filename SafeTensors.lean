@@ -22,3 +22,4 @@ import SafeTensors.BF16Evidence
 import SafeTensors.BF16Policies
 import SafeTensors.BF16Block
 import SafeTensors.BF16Compiler
+import SafeTensors.Ties
