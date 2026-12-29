@@ -178,7 +178,15 @@ def main():
     except ValueError as exc:
         return fail(exc, 1)
     except RuntimeError as exc:
-        return fail(exc, 1 if "decide" in str(exc) and "false" in str(exc) else 2)
+        # A false concrete proposition is a counterexample. Other Lean
+        # failures, including exhausted resources, remain tool errors.
+        msg = str(exc)
+        if "Tactic `decide` proved that the proposition" in msg and "is false" in msg:
+            for side in ("before", "after"):
+                if f"{side}.check = true" in msg:
+                    return fail(f"lean failed: activation_mismatch ({side})", 1)
+            return fail(exc, 1)
+        return fail(exc, 2)
     if args.json:
         print(json.dumps(summary, indent=2))
     else:

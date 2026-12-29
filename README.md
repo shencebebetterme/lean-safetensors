@@ -16,6 +16,11 @@ against the exact matrix inventory and CPU recording. The
 difference counts from the supplied half-peak frequencies and per-policy
 precision conditions. A changed input byte invalidates the saved certificate.
 
+[One deliberately altered capture](examples/qwen-bad-activation.json) changes just the first
+down-projection input to zero, leaving its claimed INT8 code untouched. Run
+`python3 -S examples/qwen_int8_excerpt.py --json --decode examples/qwen-bad-activation.json`.
+Lean refutes the claim. The CLI returns 1 with `activation_mismatch (before)`.
+
 ## A conversion error changed a train time
 
 We exported all **28 layers** of [Qwen2.5-7B-Instruct-AWQ](docs/generation.md) and ran greedy decoding on CPU. A control skipped the required channel permutation in the first query projection. On three prompts the original and altered graphs produced the same token sequences, including “The capital of France is Paris.” A translation request exposed the error.

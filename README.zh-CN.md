@@ -14,6 +14,10 @@
 [计数证明](SafeTensors/BF16Policies.lean)根据半峰出现次数及各舍入策略的精度条件，
 推导出三种策略改变的有符号字节数。原始输入中任意一个字节改变后，旧证书即失效。
 
+[故障样例](examples/qwen-bad-activation.json)仅将下投影的第一个输入改为零，保留原先的 INT8 编码。
+运行 `python3 -S examples/qwen_int8_excerpt.py --json --decode examples/qwen-bad-activation.json`，
+Lean 内核会否定该编码，命令以退出码 1 报告 `activation_mismatch (before)`。
+
 ## 转换时少做一次置换，列车出发时间变了
 
 用 [Qwen2.5-7B-Instruct-AWQ 的完整 28 层模型](docs/generation.zh-CN.md)在 CPU 上做贪心生成。对照组仅在第 0 层查询投影漏掉通道置换。两组模型在三条冒烟测试上的回答逐字相同，其中包括法国首都问题。第四条要求把列车时刻翻译成法语，错误图仍用英语回答，还把 **7:30 写成了 7:31**。

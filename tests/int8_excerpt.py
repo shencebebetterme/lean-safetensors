@@ -117,9 +117,11 @@ class Replay(unittest.TestCase):
         # can accept the regenerated theorem about the claimed code.
         report = json.loads(self.decode.read_bytes())
         report["bridge"]["down_inputs"][0] = 0.0
-        self.decode.write_text(json.dumps(report))
+        negative = ROOT / "examples/qwen-bad-activation.json"
+        self.assertEqual(json.loads(negative.read_bytes()), report)
+        self.decode.write_bytes(negative.read_bytes())
         rejected = self.cli(code=1)
-        self.assertIn("lean failed", rejected["detail"])
+        self.assertEqual(rejected["detail"], "lean failed: activation_mismatch (before)")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,311 @@
+{
+  "schema": "lean-safetensors/qwen-int8-decode-v1",
+  "prompt": "Translate \"The train leaves at 7:30.\" into French. Return only the translation.",
+  "input_ids": [
+    151644,
+    8948,
+    198,
+    2610,
+    525,
+    264,
+    10950,
+    17847,
+    13,
+    151645,
+    198,
+    151644,
+    872,
+    198,
+    27473,
+    330,
+    785,
+    5426,
+    10901,
+    518,
+    220,
+    22,
+    25,
+    18,
+    15,
+    1189,
+    1119,
+    8585,
+    13,
+    3411,
+    1172,
+    279,
+    14468,
+    13,
+    151645,
+    198,
+    151644,
+    77091,
+    198
+  ],
+  "system": "You are a helpful assistant.",
+  "runtime": "1.24.4",
+  "threads": 4,
+  "provider": "CPUExecutionProvider",
+  "optimization": "ORT_DISABLE_ALL",
+  "vocabulary": 151936,
+  "modes": {
+    "export": {
+      "tokens": [
+        785,
+        5426,
+        2170,
+        7038,
+        518,
+        220,
+        22,
+        25,
+        18,
+        15,
+        13,
+        151645
+      ],
+      "minimum_gap": 0.19161415100097656,
+      "outputs_sha256": "880c4970616f126fd11380e88b72eaeff65a24f77dac672b3ab178c827017e50",
+      "scores_sha256": "a3b79e2762cf85d07905a9808965caae4bcc4973dddbb3ca4c2e96edc3f24608",
+      "prefill_sha256": "574b45e275ef18a9ccdfca024ed1f19f837bf63c6c801b9df7296c8d91d6c1d8",
+      "text": "The train departs at 7:30.",
+      "changed_bytes": 0,
+      "graph_sha256": "41834041ab1b29eff9fc592f1a29a1844133aea35832ea9fa91682be13016100",
+      "reordered_sha256": "f61d60c24759a3e10e814e873fc44601f9364bf41fc06cec486ac2285a127ef6",
+      "first_scores": [
+        16.24064064025879,
+        14.735540390014648,
+        16.049026489257812
+      ]
+    },
+    "one_bit": {
+      "tokens": [
+        1,
+        8747,
+        5426,
+        3378,
+        3784,
+        220,
+        22,
+        25,
+        18,
+        15,
+        1189,
+        46918,
+        311,
+        8585,
+        438,
+        330,
+        8747,
+        5426,
+        3378,
+        3784,
+        220,
+        22,
+        25,
+        18,
+        15,
+        1189,
+        151645
+      ],
+      "minimum_gap": 0.049289703369140625,
+      "outputs_sha256": "ad237fbfa1c35c68f3de371ead649d4f12970225c4961f3cd96f777a09fc8abe",
+      "scores_sha256": "e96ba3dc56c8a99f343eb56cec30709780dae43091a4613599c19fbebdb2cc89",
+      "prefill_sha256": "9f869501cbe6d3ab2eb4d6c3fe7be14c5478c4b8c8667c323ca1fc89dfaf9865",
+      "text": "\"La train sort à 7:30.\" translates to French as \"La train sort à 7:30.\"",
+      "changed_bytes": 1,
+      "graph_sha256": "8130e6e54dc6fddbe1ce78e16732c01fddefb80d53bf26dcb154bbac8557f46f",
+      "reordered_sha256": "0f9afae1c0eb0c29dcd46a552043d292625cfbb6da4269dc55baeef69453880d",
+      "first_scores": [
+        16.015413284301758,
+        18.30597686767578,
+        17.144535064697266
+      ]
+    },
+    "ideal": {
+      "tokens": [
+        2304,
+        5426,
+        3378,
+        3784,
+        220,
+        22,
+        25,
+        18,
+        15,
+        13,
+        151645
+      ],
+      "minimum_gap": 0.3776836395263672,
+      "outputs_sha256": "e5beaeb2cd38ed4e51f0389193627f684597521bdad515d360a0d10ab5b1364c",
+      "scores_sha256": "2f028c705ffe9c7125e04682a9bbeea1391dabf6ae94cbb48d0fd516e8ff0980",
+      "prefill_sha256": "7a7ede7c6daa98dcc707421c05c32521e6738f26bc0c762979acfcd3188d6f91",
+      "text": "Le train sort à 7:30.",
+      "changed_bytes": 130,
+      "graph_sha256": "70a71c84a48bf8b5722773dc22df9d665d30afe37c9cd40b14cc0774e56a453b",
+      "reordered_sha256": "701035b5c2c4a63a9eeb6e3776562d11fe33dd53699cc1f590e4f45afbdf19be",
+      "first_scores": [
+        11.84048843383789,
+        13.949545860290527,
+        19.75245475769043
+      ]
+    }
+  },
+  "bridge": {
+    "up_zero": 154,
+    "up_changed": 39,
+    "up_max_delta": 22,
+    "down_location": [
+      0,
+      19,
+      4679
+    ],
+    "down_inputs": [
+      0.0,
+      0.07360484451055527
+    ],
+    "down_scale": 0.04915419965982437,
+    "down_zero": 108,
+    "down_codes": [
+      110,
+      109
+    ],
+    "down_changed": 843,
+    "position_19": {
+      "activation": 143,
+      "up": [
+        -1746,
+        -1735
+      ]
+    },
+    "changed_prefill_logits": 5925504,
+    "prefill_logits": 5925504,
+    "activation_checks": 189696,
+    "hidden_size": 34944,
+    "hidden": [
+      {
+        "layer": 0,
+        "changed": 843,
+        "max_abs": 0.00707554817199707
+      },
+      {
+        "layer": 1,
+        "changed": 34944,
+        "max_abs": 0.09184527397155762
+      },
+      {
+        "layer": 2,
+        "changed": 34944,
+        "max_abs": 9.35858154296875
+      },
+      {
+        "layer": 3,
+        "changed": 34944,
+        "max_abs": 10.5406494140625
+      },
+      {
+        "layer": 4,
+        "changed": 34944,
+        "max_abs": 10.530517578125
+      },
+      {
+        "layer": 5,
+        "changed": 34944,
+        "max_abs": 10.578125
+      },
+      {
+        "layer": 6,
+        "changed": 34944,
+        "max_abs": 10.6053466796875
+      },
+      {
+        "layer": 7,
+        "changed": 34944,
+        "max_abs": 10.609130859375
+      },
+      {
+        "layer": 8,
+        "changed": 34944,
+        "max_abs": 10.630859375
+      },
+      {
+        "layer": 9,
+        "changed": 34944,
+        "max_abs": 10.6514892578125
+      },
+      {
+        "layer": 10,
+        "changed": 34944,
+        "max_abs": 10.648681640625
+      },
+      {
+        "layer": 11,
+        "changed": 34944,
+        "max_abs": 10.6151123046875
+      },
+      {
+        "layer": 12,
+        "changed": 34944,
+        "max_abs": 10.6695556640625
+      },
+      {
+        "layer": 13,
+        "changed": 34944,
+        "max_abs": 10.7508544921875
+      },
+      {
+        "layer": 14,
+        "changed": 34944,
+        "max_abs": 10.730712890625
+      },
+      {
+        "layer": 15,
+        "changed": 34944,
+        "max_abs": 10.707275390625
+      },
+      {
+        "layer": 16,
+        "changed": 34944,
+        "max_abs": 10.686767578125
+      },
+      {
+        "layer": 17,
+        "changed": 34944,
+        "max_abs": 10.668212890625
+      },
+      {
+        "layer": 18,
+        "changed": 34944,
+        "max_abs": 11.814481735229492
+      },
+      {
+        "layer": 19,
+        "changed": 34944,
+        "max_abs": 12.696552276611328
+      },
+      {
+        "layer": 20,
+        "changed": 34944,
+        "max_abs": 12.915397644042969
+      },
+      {
+        "layer": 21,
+        "changed": 34944,
+        "max_abs": 27.60832405090332
+      },
+      {
+        "layer": 22,
+        "changed": 34944,
+        "max_abs": 29.731563568115234
+      },
+      {
+        "layer": 23,
+        "changed": 34944,
+        "max_abs": 27.592975616455078
+      }
+    ],
+    "evidence_sha256": "4c888672b3dc120fe919ddd9931d462129d4b2f4ac48dd705b152d455f5147a8"
+  },
+  "both_interventions": true,
+  "compared_steps": 50
+}
