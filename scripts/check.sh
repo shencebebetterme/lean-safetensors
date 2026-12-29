@@ -30,6 +30,7 @@ if [[ ${1:-} == "--all" ]]; then
   python3 tests/awq_matrix.py
   python3 tests/bf16.py
   python3 tests/int8.py
+  python3 -S tests/int8_block.py
   python3 tests/qwen_layer.py
   python3 tests/reports.py
   python3 tests/greedy.py

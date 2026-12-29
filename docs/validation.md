@@ -136,3 +136,13 @@ the runtime's Python quantizer and separately replay both measured inputs
 through an ONNX Runtime CPU `QuantizeLinear` node. The
 [full experiment](int8.md#full-cpu-reproduction) checks the actual model
 bytes and scores separately.
+
+[Two complete gate rows](int8.md#prove-counts-from-row-bytes) include the
+source and aligned target bytes. [Block.count](../SafeTensors/BF16Block.lean)
+derives three counts against those observations. The
+[offline tests](../tests/int8_block.py) check both proof paths and exercise
+kernel rejection after bypassing the capture digest. The
+[runtime suite](../tests/int8.py) compares all 1,792 recorded I8 codes with
+ORT's Python quantizer and an independent CPU `QuantizeLinear` execution.
+Re-extraction verifies the hashes and graph binding of the full releases
+outside the kernel.

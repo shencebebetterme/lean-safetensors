@@ -59,6 +59,65 @@ python3 -S examples/qwen_int8_excerpt.py --inventory docs/qwen-int8.json \
 证书与记录一致也无法确认记录真实。[反例测试](../tests/int8_excerpt.py)包括一个结构检查通过、
 在内核复验时被拒绝的激活观测。
 
+## 从整行字节证明差异数
+
+另有两份可独立复验的真实数据，取自 Qwen2.5-0.5B-Instruct 的 MLP 门控投影。
+每份记录包含一个完整输出行的 1,792 个 BF16 源字节、对应 ONNX 列的 896 个 I8 字节、
+F32 缩放因子和 I8 零点。每行都包含所在矩阵的绝对峰值。输入文件不含频次或差异数。
+
+| 层 | 输出行 | 半峰输入通道 | 精确比例差异数 | F64 除法差异数 | F32 倒数乘法差异数 |
+|---:|---:|---|---:|---:|---:|
+| [21](qwen-int8-block.json) | 567 | 54、388、464 | 3 | 0 | 3 |
+| [0](qwen-int8-block-wide.json) | 1486 | 144 | 0 | 1 | 0 |
+
+第 21 层通道 54 的负权重在导出图中编码为 −63，三种替代策略分别得到 −64、−63、−64。
+第 0 层通道 144 只有 F64 除法将 64 改为 63。输出 JSON 的 `sites` 各项依次列出输入通道、
+BF16 位模式、实测有符号编码以及表中三种策略得到的有符号编码。行和通道均从 0 编号。
+
+```sh
+lake build
+python3 -S examples/qwen_int8_block.py --input docs/qwen-int8-block.json \
+  --output int8-block --json
+python3 -S examples/qwen_int8_block.py --input docs/qwen-int8-block.json \
+  --verify-lean int8-block/QwenBlock.lean --json
+python3 -S examples/qwen_int8_block.py --input docs/qwen-int8-block-wide.json \
+  --output int8-block-wide --json
+```
+
+**L5 适用范围。** [Block.count](../SafeTensors/BF16Block.lean)
+以实际观测的 I8 字节为基准计算差异。内核从小端序的两个字节逐个还原 BF16 字，
+检查候选峰值确实出现在行内且覆盖整行，核对缩放因子、零点、中间舍入、实际导出编码和
+[四种策略的精度条件](../SafeTensors/BF16Policies.lean)。
+`QwenBlock.frequency` 扫描半峰。由此得到的 `QwenBlock.changes` 不再要求预设行内频次、
+幅值界或精度。Python 从字节计算候选结果，Lean 核验差异数及对应位置的编码，
+`leanchecker` 和 Nanoda 复验。[反例测试](../tests/int8_block.py)
+故意绕过输入摘要校验，确认 Lean 内核会拒绝错误的导出字节和虚报的差异数。
+
+[离线验证器](../examples/qwen_int8_block.py)只接受这两份固定布局和字节内容。
+它按 BF16、I8、缩放因子和零点的顺序拼接字节并核对 SHA-256，另将完整 JSON
+逐字节绑定到证书，包括空白。只运行本地重新生成的源码。若仅在原始输入末尾追加一个换行，
+旧证书也会报 `certificate mismatch` 并返回 1。成功返回 0，内容变动或断言被否定返回 1，
+格式、布局、文件及工具错误返回 2。
+
+使用下文完整 CPU 实验的依赖与本地文件，可从[固定版本](../examples/int8_pins.py)
+重新提取数据。[提取程序](../examples/capture_int8_block.py)验证两份完整文件的摘要，
+对照 Rust 读取结果和 Safetensors 原始字节，沿 ONNX 计算图找出初始化张量。
+按 4,864 字节步长读出对应列，再将标量缩放因子和零点写为小端序。
+这两份节选保留了 [Apache-2.0 Qwen 源权重](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/blob/7ae557604adf67be50417f59c2c2f167def9a775/LICENSE)
+和[社区 ONNX 图](https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct/tree/22942cb7d7ba4cc81bb4673549ca4d4614469b5e)的原始数值。
+
+```sh
+python3 examples/capture_int8_block.py --source qwen-int8/model.safetensors \
+  --onnx qwen-int8/model_int8.onnx --output int8-captures
+cmp docs/qwen-int8-block.json int8-captures/qwen-int8-block.json
+cmp docs/qwen-int8-block-wide.json int8-captures/qwen-int8-block-wide.json
+```
+
+提取程序还用 ORT Python 量化器核对了两个 4,864 × 896 完整矩阵。
+在这几种策略下，刻意选取的两行分别覆盖对应矩阵全部半峰和差异位置。
+完整矩阵对照、文件来源、JSON 解码及 ONNX 提取仍属外部实测。
+内核证明的是给定偏移下的地址算术和两份行内字节的结果。168 个矩阵的汇总仍保留前述假设。
+
 ## 完整 CPU 实验
 
 完整实验建议小端 CPU、12 GiB 内存、6 GiB 可用磁盘。一次两图运行及干预耗时 3 分 39 秒，进程峰值约 5.6 GiB。全量证书复核另需时间。请在仓库根目录使用新输出目录。

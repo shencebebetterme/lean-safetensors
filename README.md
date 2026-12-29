@@ -16,6 +16,13 @@ against the exact matrix inventory and CPU recording. The
 difference counts from the supplied half-peak frequencies and per-policy
 precision conditions. A changed input byte invalidates the saved certificate.
 
+[Verify two complete Qwen rows from their bytes](docs/int8.md#prove-counts-from-row-bytes).
+Run `python3 -S examples/qwen_int8_block.py --json` for layer 21. The kernel
+checks all 896 source words against the ONNX column and proves that the
+exact ratio, F64 division and F32 reciprocal multiplication change 3, 0 and
+3 bytes. A second row from layer 0 changes 0, 1 and 0 bytes. Each proof
+derives its peak, half-peak frequency and precision bounds from the supplied row.
+
 [One deliberately altered capture](examples/qwen-bad-activation.json) changes just the first
 down-projection input to zero, leaving its claimed INT8 code untouched. Run
 `python3 -S examples/qwen_int8_excerpt.py --json --decode examples/qwen-bad-activation.json`.

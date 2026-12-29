@@ -20,4 +20,5 @@ import SafeTensors.AWQBitMatrix
 import SafeTensors.AWQRMS
 import SafeTensors.BF16Evidence
 import SafeTensors.BF16Policies
+import SafeTensors.BF16Block
 import SafeTensors.BF16Compiler

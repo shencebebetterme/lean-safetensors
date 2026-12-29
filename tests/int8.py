@@ -16,6 +16,7 @@ import int8_decode as decode
 import int8_graph as g
 import int8_reports as reports
 import qwen_int8 as q
+import qwen_int8_block as block
 import qwen_int8_compiler as compiler
 import qwen_int8_repair as repair
 
@@ -96,6 +97,35 @@ class INT8(unittest.TestCase):
                 self.assertEqual((p, q.u32(scale), zero), (peak, row["scale"], 0))
                 for key in ("half_peaks", "ties", "ideal", "division64", "reciprocal32", "ties_away"):
                     self.assertEqual(stats[key], row[key], key)
+
+    def test_complete_rows_with_ort(self):
+        # Check both actual I8 columns via ORT's Python quantizer, then
+        # execute an independent CPU QuantizeLinear over all 896 values.
+        for row in block.ROWS:
+            with self.subTest(name=row.name):
+                _, packed = block.unpack(json.loads((block.DOCS / row.filename).read_bytes()))
+                words = np.frombuffer(packed["bf16_le"], "<u2")
+                p, s, z, table, _, counts = q.classify(words.reshape(1, -1), True)
+                self.assertEqual(s.tobytes(), packed["scale_le"])
+                self.assertEqual(z.tobytes(), packed["zero_i8"])
+                self.assertEqual(table[words].tobytes(), packed["onnx_i8"])
+                stats = block.measure(packed)
+                self.assertEqual((p, counts["half_peaks"]), (stats["peak"], stats["half_peaks"]))
+                for key in ("ideal", "division64", "reciprocal32"):
+                    self.assertEqual(counts[key], stats[key + "_differences"])
+                values = (words.astype("<u4") << 16).view("<f4")
+                x = helper.make_tensor_value_info("x", onnx.TensorProto.FLOAT, [block.WIDTH])
+                y = helper.make_tensor_value_info("y", onnx.TensorProto.INT8, [block.WIDTH])
+                node = helper.make_node("QuantizeLinear", ["x", "scale", "zero"], ["y"])
+                graph = helper.make_graph([node], "row", [x], [y],
+                                          [from_array(np.asarray(s), "scale"), from_array(np.asarray(z), "zero")])
+                model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 18)], ir_version=10)
+                opts = ort.SessionOptions()
+                opts.intra_op_num_threads = 1
+                opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
+                run = ort.InferenceSession(model.SerializeToString(), opts, providers=["CPUExecutionProvider"])
+                [codes] = run.run(None, {"x": values})
+                self.assertEqual(codes.tobytes(), packed["onnx_i8"])
 
     def test_recorded_activation_with_ort(self):
         case = Path(__file__).resolve().parents[1] / "docs/qwen-rounding.json"

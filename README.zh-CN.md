@@ -14,6 +14,11 @@
 [计数证明](SafeTensors/BF16Policies.lean)根据半峰出现次数及各舍入策略的精度条件，
 推导出三种策略改变的有符号字节数。原始输入中任意一个字节改变后，旧证书即失效。
 
+[从两整行 Qwen 原始字节证明差异数](docs/int8.zh-CN.md#从整行字节证明差异数)。
+运行 `python3 -S examples/qwen_int8_block.py --json` 可核验第 21 层的 896 个源权重
+及 ONNX 对应列。内核证明精确比例、F64 除法和 F32 倒数乘法分别改变 3、0、3 个字节，
+第 0 层另一整行对应为 0、1、0。每行的峰值、半峰频次与精度条件均由行内字节核验。
+
 [故障样例](examples/qwen-bad-activation.json)仅将下投影的第一个输入改为零，保留原先的 INT8 编码。
 运行 `python3 -S examples/qwen_int8_excerpt.py --json --decode examples/qwen-bad-activation.json`，
 Lean 内核会否定该编码，命令以退出码 1 报告 `activation_mismatch (before)`。

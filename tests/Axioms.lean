@@ -186,3 +186,8 @@ run_cmd do
 #print axioms BF16.Summary.changes
 #print axioms BF16.Summary.covered
 #print axioms BF16.Summary.changes_of_coverage
+#print axioms BF16.Block.valid
+#print axioms BF16.Block.cell
+#print axioms BF16.Block.precise
+#print axioms BF16.Block.observed
+#print axioms BF16.Block.count

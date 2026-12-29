@@ -49,3 +49,6 @@ impact.json
 /int8-excerpt/
 MeasuredBridge.lean
 RecordedChanges.lean
+/int8-block/
+/int8-block-wide/
+/int8-captures/

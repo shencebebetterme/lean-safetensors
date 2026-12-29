@@ -77,6 +77,83 @@ certificate cannot authenticate a fabricated recording. The
 [negative tests](../tests/int8_excerpt.py) include a changed activation that
 passes structural checks and fails kernel replay.
 
+## Prove counts from row bytes
+
+Two complete rows from the Qwen2.5-0.5B-Instruct MLP gate projections
+provide a stricter, independent replay. Each row contains its matrix's
+absolute peak. Each includes 1,792 BF16 bytes, the 896 I8 bytes from the
+corresponding ONNX column, the F32 scale and the I8 zero point. There are
+no frequency or difference fields in either input.
+
+| Layer | Output row | Half-peak input channels | Exact ratio changes | F64 division changes | F32 reciprocal changes |
+|---:|---:|---|---:|---:|---:|
+| [21](qwen-int8-block.json) | 567 | 54, 388, 464 | 3 | 0 | 3 |
+| [0](qwen-int8-block-wide.json) | 1486 | 144 | 0 | 1 | 0 |
+
+For instance, the negative BF16 word at channel 54 in layer 21 gives
+−63 in the export, −64 by the exact ratio, −63 by F64 division and −64
+by F32 reciprocal multiplication. At channel 144 in layer 0 only F64
+division changes the code, from 64 to 63. In the JSON result, each
+`sites` entry lists channel, BF16 bits, observed code and those three
+alternate signed codes in table order. All indices start at zero.
+
+```sh
+lake build
+python3 -S examples/qwen_int8_block.py --input docs/qwen-int8-block.json \
+  --output int8-block --json
+python3 -S examples/qwen_int8_block.py --input docs/qwen-int8-block.json \
+  --verify-lean int8-block/QwenBlock.lean --json
+python3 -S examples/qwen_int8_block.py --input docs/qwen-int8-block-wide.json \
+  --output int8-block-wide --json
+```
+
+**L5 scope.** [Block.count](../SafeTensors/BF16Block.lean) counts
+disagreements against the *observed* octets. The kernel combines the two
+little-endian BF16 bytes at each position, checks that the proposed peak
+occurs and bounds every entry, and verifies the scale and zero point.
+It checks the rounded intermediates, signed deployed byte and four
+[per-policy precision obligations](../SafeTensors/BF16Policies.lean)
+at every word. `QwenBlock.frequency` scans for half peaks.
+`QwenBlock.changes` proves the three resulting counts with no frequency,
+order or precision hypotheses. Python proposes the numerical results
+from the bytes. Lean checks each proposed count and the indexed witnesses.
+`leanchecker` and Nanoda replay the proofs. The [tests](../tests/int8_block.py)
+bypass the input pin to confirm that Lean rejects a wrong observed byte
+and a false difference count.
+
+The [offline verifier](../examples/qwen_int8_block.py) accepts these two
+pinned layouts and byte payloads. It checks a SHA-256 over the concatenated
+BF16, I8, scale and zero fields. It separately binds the entire JSON to the
+generated source, including whitespace. Only locally regenerated code runs.
+Adding one newline to a verified input yields `certificate mismatch` and
+exit 1. Exit 0 means success, 1 covers changed bytes or a rejected claim,
+and 2 covers malformed input, layout, file or tool errors.
+
+To regenerate the excerpts from the [pinned releases](../examples/int8_pins.py),
+use the packages and local files in the full CPU instructions below. The
+[capture script](../examples/capture_int8_block.py) verifies both file hashes,
+compares the Safetensors bytes with the Rust reader and checks both ONNX
+initializers against the parsed graph. It takes each column in input order
+with a stride of 4,864 bytes and serializes the scalar scale and zero point
+in little-endian form. These small excerpts contain unmodified numerical
+values from the [Apache-2.0 Qwen source](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/blob/7ae557604adf67be50417f59c2c2f167def9a775/LICENSE)
+and its [community ONNX export](https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct/tree/22942cb7d7ba4cc81bb4673549ca4d4614469b5e).
+
+```sh
+python3 examples/capture_int8_block.py --source qwen-int8/model.safetensors \
+  --onnx qwen-int8/model_int8.onnx --output int8-captures
+cmp docs/qwen-int8-block.json int8-captures/qwen-int8-block.json
+cmp docs/qwen-int8-block-wide.json int8-captures/qwen-int8-block-wide.json
+```
+
+The recorder also compared both complete 4,864 × 896 matrices with ORT's
+Python quantizer. These deliberately selected rows contain every half peak
+and every changed byte of the two matrices for these policies. This
+full-matrix check, file provenance, JSON decoding and ONNX extraction
+remain external measurements. The kernel proves address arithmetic at
+the recorded offsets and the results for the two supplied rows. The
+168-matrix report still has the assumptions described above.
+
 ## Full CPU reproduction
 
 For the full CPU run use a little-endian machine, 12 GiB RAM and 6 GiB free disk. The measured run through both layouts and the interventions took 3 min 39 s on one host, with a peak process RSS of 5.6 GiB. Full proof replay takes additional time. Run from the repository root with fresh output folders.

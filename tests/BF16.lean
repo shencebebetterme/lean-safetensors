@@ -1,5 +1,6 @@
 import SafeTensors.BF16Evidence
 import SafeTensors.BF16Policies
+import SafeTensors.BF16Block
 import SafeTensors.BF16Compiler
 
 open SafeTensors SafeTensors.BF16
@@ -84,3 +85,25 @@ example : firstUp.denominator64 0 = 2^1074 ∧
     firstUp.denominator64 (magnitude 0x3e0f) = 2^47 ∧
     firstUp.denominator64 (magnitude 0x3d8f) = 2^48 ∧
     firstUp.Accurate 0x0001 := by decide +kernel
+
+-- No summary counts enter this byte-level check. The row must include
+-- its own peak, and every exported byte is recomputed from both octets.
+private def block : Block :=
+  ⟨0x3e8f, ⟨0x41,0x20,0x10,0x3b⟩, 0,
+    [⟨143,62,127⟩, ⟨15,190,193⟩, ⟨15,62,63⟩, ⟨0,128,0⟩]⟩
+
+example : block.frequency = 2 ∧ block.changes block.model.direct = 2 ∧
+    block.changes block.model.wide = 0 ∧ block.changes block.model.reciprocal32 = 0 := by
+  obtain ⟨d,w,r⟩ := block.count (block.valid (by decide +kernel))
+  rw [d,w,r]
+  decide +kernel
+
+example :
+    { block with zero := 1 }.check = false ∧
+    { block with scale := ⟨0x42,0x20,0x10,0x3b⟩ }.check = false ∧
+    { block with cells := block.cells.tail }.check = false ∧
+    { block with cells := ⟨15,190,192⟩ :: block.cells }.check = false ∧
+    { block with cells := ⟨15,62,193⟩ :: block.cells }.check = false ∧
+    { block with cells := ⟨271,189,193⟩ :: block.cells }.check = false ∧
+    { block with cells := ⟨144,62,127⟩ :: block.cells }.check = false ∧
+    { block with cells := [] }.check = false := by decide +kernel
