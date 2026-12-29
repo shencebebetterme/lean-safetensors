@@ -1,17 +1,20 @@
-"""Offline graph, compiler-record and rounding checks. No checkpoint or backend required."""
+"""Offline graph, compiler-record and rounding checks. Uses local ORT, without model files."""
 from dataclasses import replace
+import json
 from pathlib import Path
 import sys
 import unittest
 
 import numpy as np
 import onnx
+import onnxruntime as ort
 from onnx import helper
 from onnx.numpy_helper import from_array
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples"))
 import int8_decode as decode
 import int8_graph as g
+import int8_reports as reports
 import qwen_int8 as q
 import qwen_int8_compiler as compiler
 import qwen_int8_repair as repair
@@ -76,6 +79,40 @@ class INT8(unittest.TestCase):
         self.assertEqual((stats["ideal"], stats["half_peaks"]), (2, 2))
         with self.assertRaises(ValueError):
             q.error_ceil([1.0], 254.0, [[0.6]])
+
+    def test_all_published_half_peaks(self):
+        # Stress each published peak and multiplicity with both signs and the
+        # adjacent BF16 words. q.classify calls ORT's actual Python quantizer.
+        root = Path(__file__).resolve().parents[1] / "docs"
+        rows = reports.inventory(json.loads((root / "qwen-int8.json").read_bytes()))
+        self.assertEqual(len(rows), 168)
+        for name, row in rows.items():
+            peak = row["peak"]
+            half = peak - 128
+            sample = [0, 0x8000, peak, peak | 0x8000, half - 1, half + 1]
+            sample.extend(half | ((i & 1) << 15) for i in range(row["half_peaks"]))
+            with self.subTest(name=name):
+                p, scale, zero, _, _, stats = q.classify(np.asarray([sample], "<u2"), True)
+                self.assertEqual((p, q.u32(scale), zero), (peak, row["scale"], 0))
+                for key in ("half_peaks", "ties", "ideal", "division64", "reciprocal32", "ties_away"):
+                    self.assertEqual(stats[key], row[key], key)
+
+    def test_recorded_activation_with_ort(self):
+        case = Path(__file__).resolve().parents[1] / "docs/qwen-rounding.json"
+        bridge = json.loads(case.read_bytes())["bridge"]
+        x = helper.make_tensor_value_info("x", onnx.TensorProto.FLOAT, [2])
+        y = helper.make_tensor_value_info("y", onnx.TensorProto.UINT8, [2])
+        scale = from_array(np.asarray(bridge["down_scale"], "<f4"), "scale")
+        zero = from_array(np.asarray(bridge["down_zero"], "u1"), "zero")
+        node = helper.make_node("QuantizeLinear", ["x", "scale", "zero"], ["y"])
+        graph = helper.make_graph([node], "activation", [x], [y], [scale, zero])
+        model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 18)], ir_version=10)
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = 1
+        opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
+        run = ort.InferenceSession(model.SerializeToString(), opts, providers=["CPUExecutionProvider"])
+        [codes] = run.run(None, {"x": np.asarray(bridge["down_inputs"], "<f4")})
+        self.assertEqual(codes.tolist(), bridge["down_codes"])
 
     def test_compiler_edits(self):
         record = dict(input=1, output=0, bf16=0xbe0f, source_offset=42, scale=0x3b102041,

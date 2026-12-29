@@ -23,6 +23,44 @@ lake build
 python3 -S examples/qwen_int8_excerpt.py --json
 ```
 
+## 复验已保存的证书
+
+以下命令显式指定两份报告。第一条命令使用新的输出目录，第二条对照原始文件复验证书。
+
+```sh
+python3 -S examples/qwen_int8_excerpt.py --inventory docs/qwen-int8.json \
+  --decode docs/qwen-rounding.json --output int8-excerpt --json
+python3 -S examples/qwen_int8_excerpt.py --inventory docs/qwen-int8.json \
+  --decode docs/qwen-rounding.json --verify-lean int8-excerpt/PublishedINT8.lean --json
+```
+
+验证器每份 JSON 仅读取一次，单份上限为 128 KiB。它核对证书注释中十六进制编码的两份原始文件，
+包括所有空白，再重新生成整份 Lean 文件并逐字节比较。交给 Lean、`leanchecker` 和 Nanoda 的源码
+均在本地重新生成，传入的证书文件不会被执行。**证书包含两份完整报告。**
+退出码 0 表示通过，1 表示观测不符或证书错配，2 表示 JSON 语法、用法、文件、预算或工具错误。
+任意一份报告末尾增加一个换行后再核对旧证书，都会返回 1 和 `certificate mismatch`。
+
+**L5 范围限于给定数值记录。** [量化策略定理](../SafeTensors/BF16Policies.lean)
+证明有符号字节不同的充要条件是该字幅值等于峰值的一半，且两种策略在该幅值舍入到不同整数。
+由此可求任意符合条件的有限 BF16 序列在三种策略下的差异数。序列需具有给定的半峰频次，
+幅值不超过峰值，每种策略对理想幅值的相对误差至多为 2⁻¹⁶，取最近整数且中点取偶数，结果在范围内。
+内核逐一检查 168 行的正负半峰样本，并从两个字节码、输入激活及单处编辑前提推出所选点积的变化量。
+
+在任意一条命令末尾添加 `--exhaustive`，即可对区间内所有幅值检查精度条件。
+公开数据有 134 组不同的峰值和缩放因子。[原生扫描](../Bf16Check.lean)
+检查 2,148,060 个幅值，`Summary.covered` 证明这些结果适用于正负两种符号，
+共覆盖 4,296,120 个字与缩放因子的组合，包括两种零编码。扫描逐幅值计算随指数变化的 F64 间距。
+内核复验 `changes_if_covered` 定理及半峰样本。穷举由编译后的 Lean 程序执行，结果见
+`native_coverage`。
+
+公开复验信任记录中的峰值、频次及运行时测量。不做原生穷举时，样本之外每个字的精度仍是显式前提。
+每个分支仅比较三个选定分数，
+全词表排名需要本地分数数组。JSON 适配、字节比较、工具链、图地址来源、分词和执行均在数学证明之外。
+证书与记录一致也无法确认记录真实。[反例测试](../tests/int8_excerpt.py)包括一个结构检查通过、
+在内核复验时被拒绝的激活观测。
+
+## 完整 CPU 实验
+
 完整实验建议小端 CPU、12 GiB 内存、6 GiB 可用磁盘。一次两图运行及干预耗时 3 分 39 秒，进程峰值约 5.6 GiB。全量证书复核另需时间。请在仓库根目录使用新输出目录。
 
 ```sh
@@ -39,7 +77,17 @@ python3 examples/qwen_int8_proof.py --run int8-run \
   --tokenizer qwen-int8/tokenizer.json --output int8-proof
 ```
 
-只有 `--fetch` 下载模型，按[固定版本、大小与 SHA-256](../examples/int8_graph.py)核对 [Apache-2.0 Qwen 权重](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/blob/7ae557604adf67be50417f59c2c2f167def9a775/LICENSE)、[社区图和分词器](https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct/tree/22942cb7d7ba4cc81bb4673549ca4d4614469b5e)，共约 1.51 GB。权重、导出参数、轨迹及生成的证明源码请保留在本地。已有文件可直接使用。只验原图时仅传 `--source` 和 `--onnx`。
+保存公开证书后，可以把它直接与本次运行产生的两份报告对照。
+复验要求包括元数据和格式在内的所有字节完全一致。CPU 执行差异或数据变动都可能导致错配，
+请先比较两份报告再决定是否采用新观测。
+
+```sh
+python3 -S examples/qwen_int8_excerpt.py --inventory qwen-int8/observed.json \
+  --decode int8-run/decoding.json --verify-lean int8-excerpt/PublishedINT8.lean \
+  --exhaustive --json
+```
+
+只有 `--fetch` 下载模型，按[固定版本、大小与 SHA-256](../examples/int8_pins.py)核对 [Apache-2.0 Qwen 权重](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/blob/7ae557604adf67be50417f59c2c2f167def9a775/LICENSE)、[社区图和分词器](https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct/tree/22942cb7d7ba4cc81bb4673549ca4d4614469b5e)，共约 1.51 GB。权重、导出参数、轨迹及生成的证明源码请保留在本地。已有文件可直接使用。只验原图时仅传 `--source` 和 `--onnx`。
 
 [24 个置换环](qwen-orders.json)重建的 `perm.onnx` 与 [lean-quantization](https://github.com/shencebebetterme/lean-quantization/tree/main/examples/qwen) 的文件逐字节一致。适配器检查节点、未改动的初始化张量及新增 Gather 连线。[Lean](../SafeTensors/BF16Order.lean) 检查每个重排字节，证明共用激活零点时整数内积不变。按相邻两项先求和、再做零点补偿的约定，可能溢出有符号 16 位的 U8 × I8 相邻对从 715 减到 0。
 

@@ -1,4 +1,5 @@
 import SafeTensors.BF16Order
+import SafeTensors.BF16Policies
 import Lean.Data.Json
 
 /-! Check a BF16 checkpoint against the initializer bytes extracted from
@@ -9,7 +10,8 @@ open Lean SafeTensors SafeTensors.BF16
 
 private def usage :=
   "Usage: bf16-check [--repair] [--] source.safetensors observations.safetensors\n" ++
-  "Check all BF16 vectors and matrices, plus all reordered I8 weights with --repair."
+  "       bf16-check --policies PEAK SCALE [PEAK SCALE ...]\n" ++
+  "Use --policies for exhaustive precision checks on decimal BF16 and F32 word pairs."
 
 private structure Snapshot where
   bytes : ByteArray
@@ -132,10 +134,38 @@ private def inspect (source obs : Snapshot) (repair : Bool) : Except String Json
   return Json.mkObj [("ok",toJson true), ("repair",toJson repair),
     ("projections",toJson signedCount), ("rows",toJson rows)]
 
+private def policyCoverage (args : List String) : Except String Json := do
+  let fields := args.toArray
+  let pairs := fields.size / 2
+  let mut magnitudes := 0
+  let mut seen : List (Nat × Nat) := []
+  for i in [:pairs] do
+    let some peak := fields[2 * i]!.toNat? | throw "expected a decimal BF16 peak"
+    let some scale := fields[2 * i + 1]!.toNat? | throw "expected a decimal F32 scale"
+    if seen.contains (peak, scale) then throw s!"duplicate policy pair {i}"
+    seen := (peak, scale) :: seen
+    let s : Summary := ⟨peak, scale, 0, 0, 0, 0, 0⟩
+    unless peak < 32640 && scale < SafeTensors.BF16.limit && s.check &&
+        decide (s.denominator64 s.v = unit64) do throw s!"unsupported policy pair {i}"
+    unless Summary.covers peak scale do throw s!"precision check failed for pair {i}, peak {peak}"
+    magnitudes := magnitudes + peak + 1
+  return Json.mkObj [("ok", toJson true), ("pairs", toJson pairs),
+    ("magnitudes", toJson magnitudes), ("signed_words", toJson (2 * magnitudes))]
+
 def main (args : List String) : IO UInt32 := do
   if args == ["--help"] || args == ["-h"] then
     IO.println usage
     return 0
+  if let "--policies" :: fields := args then
+    if fields.isEmpty || fields.length > 336 || fields.length % 2 != 0 ||
+        fields.any (fun f => f.length > 10 || f.toNat?.isNone) then
+      IO.eprintln usage
+      return 2
+    match policyCoverage fields with
+    | .ok report => IO.println report.compress; return 0
+    | .error message =>
+      IO.println (Json.mkObj [("ok",toJson false), ("message",toJson message)]).compress
+      return 1
   let (repair,args) := match args with
     | "--repair" :: rest => (true,rest)
     | rest => (false,rest)

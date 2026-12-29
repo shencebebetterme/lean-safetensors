@@ -181,3 +181,8 @@ run_cmd do
 #print axioms BF16.Train.Observation.first
 #print axioms BF16.Train.Observation.second
 #print axioms BF16.Train.Activation.correct
+#print axioms BF16.Policy.changed_iff
+#print axioms BF16.Policy.count
+#print axioms BF16.Summary.changes
+#print axioms BF16.Summary.covered
+#print axioms BF16.Summary.changes_of_coverage

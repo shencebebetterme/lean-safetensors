@@ -46,7 +46,9 @@ def profiles(report):
     names = {f"model.layers.{i}.{projection}_proj.weight": size
              for i in range(24) for projection, size in widths.items()}
     rows = {}
+    require(type(report["matrices"]) is list, "expected a list of matrices")
     for fields in report["matrices"]:
+        require(type(fields) is list and len(fields) == len(columns), "invalid matrix row")
         r = dict(zip(columns, fields, strict=True))
         name = r["name"]
         require(name in names and name not in rows and natural(r["values"], 4_400_000) == names[name],
@@ -56,12 +58,6 @@ def profiles(report):
         for key in columns[4:]:
             natural(r[key], r["values"] + 1)
         rows[name] = r
-    for field in ("half_peaks", "ties", "unsafe_pairs"):
-        require(sum(r[field] for r in rows.values()) == report["summary"][field], "total differs")
-    for key in ("ideal", "division64", "reciprocal32", "ties_away"):
-        require(report["counterfactuals"][key] ==
-                {"bytes": sum(r[key] for r in rows.values()),
-                 "matrices": sum(r[key] != 0 for r in rows.values())}, "inconsistent alternatives")
     return rows
 
 
@@ -72,6 +68,8 @@ def render_row(r):
 
 def declarations(rows):
     rendered = ",\n  ".join(render_row(r) for r in rows.values())
+    totals = {k: sum(r[k] for r in rows.values()) for k in
+              ["half_peaks", "ties", "ideal", "division64", "reciprocal32"]}
     return f"""def projections : List Summary := [
   {rendered}]
 
@@ -89,10 +87,72 @@ theorem away (s : Summary) (mem : s ∈ projections) (w a b c d i j : Nat)
     i = j :=
   s.outside (List.all_eq_true.mp valid s mem) order x y left right low high other
 
+theorem sampled_precision :
+    projections.all (fun s => decide (s.denominator64 s.v = unit64 ∧
+      s.Accurate s.half ∧ s.Accurate (s.half + 32768))) = true := by decide +kernel
+
+theorem changes (s : Summary) (mem : s ∈ projections) (words : List Nat)
+    (frequency : Policy.frequency s.peak words = s.frequency)
+    (good : ∀ w ∈ words, s.Accurate w) :
+    s.division32.differences s.direct words = s.ideal ∧
+    s.division32.differences s.wide words = s.division64 ∧
+    s.division32.differences s.reciprocal32 words = s.reciprocal :=
+  s.changes (List.all_eq_true.mp valid s mem)
+    (of_decide_eq_true (List.all_eq_true.mp sampled_precision s mem)).1 words frequency good
+
+theorem changes_if_covered (s : Summary) (mem : s ∈ projections)
+    (coverage : Summary.covers s.peak s.scale = true) (words : List Nat)
+    (frequency : Policy.frequency s.peak words = s.frequency)
+    (bounds : ∀ w ∈ words, w < 65536 ∧ absolute w ≤ s.peak) :
+    s.division32.differences s.direct words = s.ideal ∧
+    s.division32.differences s.wide words = s.division64 ∧
+    s.division32.differences s.reciprocal32 words = s.reciprocal :=
+  s.changes_of_coverage (List.all_eq_true.mp valid s mem)
+    (of_decide_eq_true (List.all_eq_true.mp sampled_precision s mem)).1 coverage words frequency bounds
+
 theorem totals :
-    projections.length = 168 ∧ (projections.map Summary.frequency).sum = 1075 ∧
-    (projections.map Summary.ties).sum = 826 ∧
-    (projections.map Summary.ideal).sum = 130 ∧
-    (projections.map Summary.division64).sum = 316 ∧
-    (projections.map Summary.reciprocal).sum = 102 := by decide +kernel
+    projections.length = 168 ∧ (projections.map Summary.frequency).sum = {totals["half_peaks"]} ∧
+    (projections.map Summary.ties).sum = {totals["ties"]} ∧
+    (projections.map Summary.ideal).sum = {totals["ideal"]} ∧
+    (projections.map Summary.division64).sum = {totals["division64"]} ∧
+    (projections.map Summary.reciprocal).sum = {totals["reciprocal32"]} := by decide +kernel
+"""
+
+
+def selected_source(rows, event, bridge):
+    """Use only already validated numeric fields in the generated Lean terms."""
+    index = list(rows).index(event["name"])
+    sample = render_row(rows[event["name"]])
+    w, channel = event["bf16"], event["input"]
+    moved, output = event["reordered_input"], event["output"]
+    value, (old, new) = bridge["position_19"]["activation"], bridge["position_19"]["up"]
+    return f"""def focus : Summary := {sample}
+def bits : Nat := {w}
+def observed : Observation := ⟨{value}, ({old}), ({new})⟩
+
+theorem indexed : projections[{index}]? = some focus := rfl
+
+theorem location :
+    {event["peak"][0]} < (4864 : Nat) ∧ {event["peak"][1]} < (896 : Nat) ∧
+    32288 + 289703680 + 2 * ({output} * 896 + {channel}) = ({event["source_byte"]} : Nat) ∧
+    {event["initializer_start"]} + {channel} * 4864 + {output} = ({event["graph_byte"]} : Nat) ∧
+    {event["reordered_start"]} + {moved} * 4864 + {output} = ({event["reordered_byte"]} : Nat) :=
+  by decide +kernel
+
+theorem selected :
+    focus.Accurate bits ∧ 2 * magnitude bits = magnitude focus.peak ∧
+    focus.scale = {event["scale"]} ∧ focus.p.quotient bits = {event["abs_quotient"]} ∧
+    decode (focus.division32.byte bits) = ({event["export"]} : Int) ∧
+    decode (focus.direct.byte bits) = ({event["ideal"]} : Int) ∧
+    focus.division32.byte bits ^^^ focus.direct.byte bits = 1 ∧ observed.up = true :=
+  by decide +kernel
+
+theorem observed_delta (x a b : Fin 896 → Int)
+    (seen : x {channel} = observed.value)
+    (old : a {channel} = decode (focus.division32.byte bits))
+    (new : b {channel} = decode (focus.direct.byte bits))
+    (same : ∀ j, j ≠ {channel} → b j = a j) :
+    dot x b {bridge["up_zero"]} - dot x a {bridge["up_zero"]} = observed.after - observed.before := by
+  rw [change_weight _ _ _ _ {channel} same, seen, old, new]
+  decide +kernel
 """

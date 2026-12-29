@@ -1,4 +1,5 @@
 import SafeTensors.BF16Evidence
+import SafeTensors.BF16Policies
 import SafeTensors.BF16Compiler
 
 open SafeTensors SafeTensors.BF16
@@ -64,3 +65,22 @@ example : let v := magnitude 0x3f80
           Boundary.Close v p 1 2 ∧ Boundary.Close v p 65537 131072 ∧
           inside id 1 2 0 = true ∧ inside id 65537 131072 1 = true := by
   decide +kernel
+
+-- The precision conditions hold for concrete words of both signs. The
+-- change counts are conclusions of the list theorem, never premises.
+private def casesUp : List Nat := [0, 0x8000, 0x3e8f, 0xbe8f, 0x3e0f, 0xbe0f, 0x3e0e]
+
+example :
+    firstUp.division32.differences firstUp.direct casesUp = 2 ∧
+    firstUp.division32.differences firstUp.wide casesUp = 0 ∧
+    firstUp.division32.differences firstUp.reciprocal32 casesUp = 0 := by
+  have valid : casesUp.all (fun w => decide (firstUp.Accurate w)) = true := by decide +kernel
+  exact firstUp.changes (by decide +kernel) (by decide +kernel) casesUp (by decide +kernel)
+    (fun w hw => of_decide_eq_true (List.all_eq_true.mp valid w hw))
+
+
+example : firstUp.denominator64 0 = 2^1074 ∧
+    firstUp.denominator64 (magnitude 0x3e8f) = 2^46 ∧
+    firstUp.denominator64 (magnitude 0x3e0f) = 2^47 ∧
+    firstUp.denominator64 (magnitude 0x3d8f) = 2^48 ∧
+    firstUp.Accurate 0x0001 := by decide +kernel

@@ -18,7 +18,7 @@ if [[ ${1:-} != "--lean" ]]; then
   python3 tests/hub.py
   python3 tests/certificates.py
   python3 -S tests/qwen_excerpt.py
-  python3 -S examples/qwen_int8_excerpt.py --json
+  python3 -S tests/int8_excerpt.py
   python3 examples/demo.py
 fi
 if [[ ${1:-} == "--all" ]]; then

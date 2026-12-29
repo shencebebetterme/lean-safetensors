@@ -23,6 +23,62 @@ lake build
 python3 -S examples/qwen_int8_excerpt.py --json
 ```
 
+## Verify a saved certificate
+
+The offline command accepts explicit paths to both reports. Use a fresh
+output directory. The second command verifies the saved certificate against
+the exact files that it accompanies.
+
+```sh
+python3 -S examples/qwen_int8_excerpt.py --inventory docs/qwen-int8.json \
+  --decode docs/qwen-rounding.json --output int8-excerpt --json
+python3 -S examples/qwen_int8_excerpt.py --inventory docs/qwen-int8.json \
+  --decode docs/qwen-rounding.json --verify-lean int8-excerpt/PublishedINT8.lean --json
+```
+
+The verifier reads each JSON file once, with a 128 KiB limit per file.
+It compares both byte strings, including whitespace, with hex comments in
+the certificate. It regenerates the entire Lean file and requires exact
+equality. Only regenerated source enters Lean, `leanchecker` and Nanoda.
+The supplied file is never executed. **The certificate contains both
+complete reports.** Exit 0 means verified. Exit 1 means a rejected observation
+or a certificate mismatch. Exit 2 covers malformed JSON, usage, file, budget
+and tool errors. For example, adding a newline to either report gives
+`certificate mismatch` and exit 1 when checked against the old certificate.
+
+**L5 applies to the supplied numerical evidence.** The
+[policy theorem](../SafeTensors/BF16Policies.lean) proves a necessary and
+sufficient condition for signed-byte disagreement. A word must be at half
+the peak and the policies must round that magnitude differently. This gives
+the three difference counts for any finite BF16 list with the recorded
+frequency, a peak bounding the words, and the precision assumptions below.
+Each policy must approximate the ideal magnitude within 2⁻¹⁶ relative error,
+round to the nearest even integer on ties, and stay in range. The kernel
+checks both signs at half peak for all 168 rows and derives the selected
+dot-product change from the two byte codes, input activation and the
+single-edit hypothesis.
+
+Add `--exhaustive` to either command to check the precision premise on every
+in-range magnitude. The public data has 134 distinct (peak, scale) pairs.
+[The native scan](../Bf16Check.lean) checks 2,148,060 magnitudes. The
+`Summary.covered` theorem accounts for both signs, covering 4,296,120
+word-and-scale combinations, including the two zero encodings. Binary64
+spacing varies with the exponent. The scan computes it for every magnitude.
+The kernel checks `changes_if_covered` and the half-peak cases. The extra
+scan runs as compiled Lean code and its result appears in `native_coverage`.
+
+The public replay trusts the recorded peaks, frequencies and runtime
+measurements. Without the native scan, precision away from the samples
+remains an explicit premise. The public replay compares three selected
+scores per branch. Full-vocabulary rankings require the local score arrays.
+The JSON adapter, byte comparison, toolchain, graph addresses, tokenization
+and model execution remain outside the mathematical proof. A matching
+certificate cannot authenticate a fabricated recording. The
+[negative tests](../tests/int8_excerpt.py) include a changed activation that
+passes structural checks and fails kernel replay.
+
+## Full CPU reproduction
+
 For the full CPU run use a little-endian machine, 12 GiB RAM and 6 GiB free disk. The measured run through both layouts and the interventions took 3 min 39 s on one host, with a peak process RSS of 5.6 GiB. Full proof replay takes additional time. Run from the repository root with fresh output folders.
 
 ```sh
@@ -39,7 +95,18 @@ python3 examples/qwen_int8_proof.py --run int8-run \
   --tokenizer qwen-int8/tokenizer.json --output int8-proof
 ```
 
-Only `--fetch` uses the network for the model files. It verifies the [Apache-2.0 Qwen source](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/blob/7ae557604adf67be50417f59c2c2f167def9a775/LICENSE) and [community graph and tokenizer](https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct/tree/22942cb7d7ba4cc81bb4673549ca4d4614469b5e) by revision, size and SHA-256 against [local pins](../examples/int8_graph.py). Allow 1,507,226,054 response bytes. Keep these files, extracted initializers, traces and proof sources private. You can supply existing files directly. For just the original graph use `--source` and `--onnx` alone.
+If you saved the public certificate above, compare it directly to the two
+freshly measured files. This requires byte-identical reports, including
+metadata and formatting. A mismatch can reflect a different CPU execution
+or a change to the data. Inspect both reports before accepting a new record.
+
+```sh
+python3 -S examples/qwen_int8_excerpt.py --inventory qwen-int8/observed.json \
+  --decode int8-run/decoding.json --verify-lean int8-excerpt/PublishedINT8.lean \
+  --exhaustive --json
+```
+
+Only `--fetch` uses the network for the model files. It verifies the [Apache-2.0 Qwen source](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/blob/7ae557604adf67be50417f59c2c2f167def9a775/LICENSE) and [community graph and tokenizer](https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct/tree/22942cb7d7ba4cc81bb4673549ca4d4614469b5e) by revision, size and SHA-256 against [local pins](../examples/int8_pins.py). Allow 1,507,226,054 response bytes. Keep these files, extracted initializers, traces and proof sources private. You can supply existing files directly. For just the original graph use `--source` and `--onnx` alone.
 
 The [24 permutation cycles](qwen-orders.json) reproduce the exact `perm.onnx` from [lean-quantization](https://github.com/shencebebetterme/lean-quantization/tree/main/examples/qwen). We checked the two serialized files byte for byte. The adapter checks the parsed node list, unchanged initializers and the added Gather edges. [Lean](../SafeTensors/BF16Order.lean) checks every moved byte, proves integer dot preservation with a common activation zero point and checks that no adjacent U8 × I8 pair can overflow signed 16-bit addition. The original has 715 exposed pairs. The repaired graph has zero. This property concerns the specified adjacent pairing before zero-point correction.
 

@@ -10,9 +10,9 @@ from onnx.numpy_helper import from_array
 
 import int8_graph as g
 from int8_graph import require
+from int8_pins import ORDERS, REORDERED as EXPECTED
 
 PATH = Path(__file__).resolve().parents[1] / "docs/qwen-orders.json"
-EXPECTED = "f61d60c24759a3e10e814e873fc44601f9364bf41fc06cec486ac2285a127ef6"
 
 
 def permutation(size, cycles):
@@ -31,8 +31,7 @@ def permutation(size, cycles):
 def orders():
     raw = json.loads(PATH.read_bytes())
     tables = {k: permutation(k, raw[str(k)]) for k in (896, 4864)}
-    for key, digest in [(896, "37f50666193e7bdbe53ec1f0e644cbd9544fe5d801b3f0d4f915723388f50f4e"),
-                        (4864, "6954a5fe8def78ed1b18e70ada305c51a6fafb253651d22e7fb4a174a11a57a1")]:
+    for key, digest in ORDERS.items():
         require(g.digest(tables[key].tobytes()) == digest, "wrong order table")
     return tables
 

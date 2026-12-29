@@ -198,3 +198,26 @@ With `--repair` there must be a signed matrix. Every order must be a permutation
 The checker caps both files at 1,100,000,000 bytes each and each header at 2,000,000 bytes. `N` is at most 200,000, `K` at most 8,192 and each matrix at most 150,000,000 elements. The output is one JSON object. A valid object includes `rows`, `repair` and `projections`. Scale and peak fields are unsigned bit patterns. Exit codes are 0 for success, 1 for a file or conversion error and 2 for usage errors.
 
 The [reader](../Bf16Check.lean) and [matrix proof](../SafeTensors/BF16Matrix.lean) operate on supplied fields. The caller must bind the observations to the intended graph, including the activation Gather. Use trusted, immutable inputs and keep observations private. They include model weights.
+
+## Check BF16 rounding policies across the entire magnitude range
+
+```sh
+.lake/build/bin/bf16-check --policies 16015 990912577
+python3 -S examples/qwen_int8_excerpt.py --json --exhaustive
+```
+
+The native command takes 1–168 distinct pairs of decimal BF16 peak and F32
+scale bit patterns. Each pair must satisfy the signed [summary profile](../SafeTensors/BF16Half.lean).
+It checks the precision and rounding conditions of all four policies at every
+magnitude from zero through each peak. The example covers 16,016 magnitudes,
+including zero. The result includes `pairs`, `magnitudes` and `signed_words`.
+A failed precision check, duplicate pair or unsupported scale exits 1.
+Malformed arguments exit 2.
+
+The second command deduplicates the 168 observed rows and runs the native
+scan alongside the [public certificate](int8.md#verify-a-saved-certificate).
+Use `--inventory PATH` and `--decode PATH` to select reports, `--output DIR`
+to save a certificate or `--verify-lean FILE` to compare one against both
+inputs and replay the regenerated source. The proof checks byte-change
+counts under the recorded peak and frequency assumptions. The scan does
+not read the model or establish the observed frequencies.

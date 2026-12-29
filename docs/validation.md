@@ -124,3 +124,15 @@ The regular suite checks the following components locally.
 [BF16Matrix](../SafeTensors/BF16Matrix.lean) proves the maximum, per-cell result and exact count of differences for a successful scan. The cached table is derived from the scale and peak once per matrix. [BF16Order](../SafeTensors/BF16Order.lean) proves the correspondence to a permuted row, exact projection with an arbitrary activation zero point, and the adjacent-product saturation criterion. [BF16Impact](../SafeTensors/BF16Impact.lean) proves the two dot-product delta formulas and a concrete half-peak example. No model execution is inferred from those formulas.
 
 [Native tests](../tests/bf16.py) compare each of the 65,280 finite BF16 encodings in three fixed contexts against NumPy, once as a widened F32 value and once under each of the two quantization profiles. Tests also reject a one-bit weight change, a one-ULP scale change, incorrect maxima, invalid orders, unsafe pairings and malformed descriptors. See the [file contract](cli.md#check-a-bf16-export-and-an-optional-row-repair) for exact limits and profile restrictions.
+
+[Policy counting](../SafeTensors/BF16Policies.lean) relates the number of
+reported half peaks to changed signed bytes over an arbitrary finite list.
+[Offline certificate tests](../tests/int8_excerpt.py) bind both JSON inputs
+byte for byte, reject malformed inputs and modified claims, and ensure a
+supplied Lean file is never run. [The ORT tests](../tests/int8.py) use the
+168 measured peaks and frequencies to construct compact probes with both
+signs and neighboring BF16 words. They compare the reported counts with
+the runtime's Python quantizer and separately replay both measured inputs
+through an ONNX Runtime CPU `QuantizeLinear` node. The
+[full experiment](int8.md#full-cpu-reproduction) checks the actual model
+bytes and scores separately.

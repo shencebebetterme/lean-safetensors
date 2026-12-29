@@ -10,6 +10,12 @@ For [Qwen2.5-0.5B-Instruct](docs/int8.md), we reproduced the exported representa
 
 [Replay the published evidence](docs/int8.md#reproduce) with `lake build` and `python3 -S examples/qwen_int8_excerpt.py --json`. The larger local experiment checks 168 real matrices against both graph layouts, then replays strict choices over 15,193,600 recorded scores. The proof assumes recorded measurements. The [OpenVINO check](docs/qwen-compiler.json) independently locates every reported compiler discrepancy at a half-peak source weight.
 
+[Verify a saved INT8 certificate](docs/int8.md#verify-a-saved-certificate)
+against the exact matrix inventory and CPU recording. The
+[counting proof](SafeTensors/BF16Policies.lean) derives all three signed-byte
+difference counts from the supplied half-peak frequencies and per-policy
+precision conditions. A changed input byte invalidates the saved certificate.
+
 ## A conversion error changed a train time
 
 We exported all **28 layers** of [Qwen2.5-7B-Instruct-AWQ](docs/generation.md) and ran greedy decoding on CPU. A control skipped the required channel permutation in the first query projection. On three prompts the original and altered graphs produced the same token sequences, including “The capital of France is Paris.” A translation request exposed the error.
