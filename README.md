@@ -1,6 +1,6 @@
-# lean-safetensors
+# Lean Safetensors
 
-[中文说明](README.zh-CN.md) · [BF16 → INT8](docs/int8.md) · [Full generation](docs/generation.md) · [First layer](docs/layer.md) · [AWQ conversion](docs/awq.md) · [Header checks](#check-a-checkpoint-before-loading-its-weights) · [Verification](docs/validation.md) · [CLI](docs/cli.md)
+[中文说明](README.zh-CN.md) · [BF16 → INT8](docs/int8.md) · [Full generation](docs/generation.md) · [First layer](docs/layer.md) · [AWQ conversion](docs/awq.md) · [Header checks](#check-a-checkpoint-before-loading-its-weights) · [Verification](docs/validation.md) · [CLI](docs/cli.md) · [Lean Portfolio](https://github.com/shencebebetterme/lean-portfolio)
 
 **Check the bytes an inference engine will actually use.** `safetensors-check` verifies file layout and plans minimal reads from a checkpoint. `awq-check` compares 4-bit AWQ weights with packed ONNX Runtime buffers and checks which tokens win in recorded score traces. `bf16-check` traces BF16 parameters into the original and reordered INT8 graph. All three native executables use Lean 4 and the standard library.
 

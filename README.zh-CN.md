@@ -1,6 +1,6 @@
-# lean-safetensors
+# Lean Safetensors · Safetensors 模型权重
 
-[English](README.md) · [BF16 → INT8](docs/int8.zh-CN.md) · [完整生成](docs/generation.zh-CN.md) · [首层实验](docs/layer.zh-CN.md) · [AWQ 转换验证](docs/awq.zh-CN.md) · [头部检查](#读取权重前核对文件布局) · [验证范围](docs/validation.md) · [命令行接口](docs/cli.md)
+[English](README.md) · [BF16 → INT8](docs/int8.zh-CN.md) · [完整生成](docs/generation.zh-CN.md) · [首层实验](docs/layer.zh-CN.md) · [AWQ 转换验证](docs/awq.zh-CN.md) · [头部检查](#读取权重前核对文件布局) · [验证范围](docs/validation.md) · [命令行接口](docs/cli.md) · [Lean 项目目录](https://github.com/shencebebetterme/lean-portfolio/blob/main/README.zh-CN.md)
 
 **从模型文件的字节偏移，一直核对到推理引擎使用的量化参数。** `safetensors-check` 检查文件布局并计算最小读取区间。`awq-check` 对照源文件中的 4 位 AWQ 权重与 ONNX Runtime 导出的打包参数，还会核对得分轨迹中的词元选择。`bf16-check` 从 BF16 追溯到 INT8 原图及重排图。三个原生检查器均使用 Lean 4 和标准库实现。
 
