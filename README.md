@@ -1,8 +1,22 @@
 # Lean Safetensors
 
-[中文说明](README.zh-CN.md) · [BF16 → INT8](docs/int8.md) · [Full generation](docs/generation.md) · [First layer](docs/layer.md) · [AWQ conversion](docs/awq.md) · [Header checks](#check-a-checkpoint-before-loading-its-weights) · [Verification](docs/validation.md) · [CLI](docs/cli.md) · [Lean Portfolio](https://github.com/shencebebetterme/lean-portfolio)
+[中文说明](README.zh-CN.md) · [BF16 → INT8](docs/int8.md) · [Full generation](docs/generation.md) · [First layer](docs/layer.md) · [AWQ conversion](docs/awq.md) · [Header checks](#check-a-checkpoint-before-loading-its-weights) · [Verification](docs/validation.md) · [CLI](docs/cli.md) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory)
 
 **Check the bytes an inference engine will actually use.** `safetensors-check` verifies file layout and plans minimal reads from a checkpoint. `awq-check` compares 4-bit AWQ weights with packed ONNX Runtime buffers and checks which tokens win in recorded score traces. `bf16-check` traces BF16 parameters into the original and reordered INT8 graph. All three native executables use Lean 4 and the standard library.
+
+[Replay a proof](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-safetensors)
+
+## Check a checkpoint before loading its weights
+
+Give `safetensors-check` a local Safetensors file or a captured header and the full object size. It detects overlapping ranges, gaps, invalid shapes and incomplete downloads. It can plan an HTTP byte range for one tensor or a few rows, and trace a file offset back to the affected elements.
+
+A [field check on Qwen2.5-7B-Instruct](docs/shards.md) matched **339 weights across four shards**. It used **66,616 bytes** of index, prefixes and headers plus the reported lengths of 15.23 GB of files. No model weights, GPU or tensor runtime were needed. The header-only checker verifies layout and ownership. It cannot detect changed weight values.
+
+[Save the metadata once](docs/hub.md#check-once-online-and-replay-offline) with `--save-headers qwen.headers.json`. Use `--from-headers qwen.headers.json` to replay the full layout and plan new ranges without a network connection.
+
+[Generate a Lean certificate for a model release](docs/certificates.md). The local command accepts a Hugging Face sharded export. The Qwen example also proves the minimal request and byte ownership for every one of the 152,064 embedding rows.
+
+![Four Qwen2.5-7B-Instruct shards total 15.23 GB. The 339 layout entries and index take 66,616 bytes to check.](docs/qwen-shards.svg)
 
 ## One rounding bit changed the first token
 
@@ -78,17 +92,6 @@ python3 examples/awq_layer.py qwen7b --output awq-layer
 
 Already have an exporter? [Check a complete packed projection](docs/layer.md#check-a-complete-exported-projection) or [compare one group](docs/awq.md#check-your-own-export) from a local single-file or sharded checkpoint. These commands inspect supplied ONNX initializers without executing the candidate graph. The layer experiment uses F32 activations on CPU. It establishes no quality or throughput claim for a full language model.
 
-## Check a checkpoint before loading its weights
-
-Give `safetensors-check` a local Safetensors file or a captured header and the full object size. It detects overlapping ranges, gaps, invalid shapes and incomplete downloads. It can plan an HTTP byte range for one tensor or a few rows, and trace a file offset back to the affected elements.
-
-A [field check on Qwen2.5-7B-Instruct](docs/shards.md) matched **339 weights across four shards**. It used **66,616 bytes** of index, prefixes and headers plus the reported lengths of 15.23 GB of files. No model weights, GPU or tensor runtime were needed. The header-only checker verifies layout and ownership. It cannot detect changed weight values.
-
-[Save the metadata once](docs/hub.md#check-once-online-and-replay-offline) with `--save-headers qwen.headers.json`. Use `--from-headers qwen.headers.json` to replay the full layout and plan new ranges without a network connection.
-
-[Generate a Lean certificate for a model release](docs/certificates.md). The local command accepts a Hugging Face sharded export. The Qwen example also proves the minimal request and byte ownership for every one of the 152,064 embedding rows.
-
-![Four Qwen2.5-7B-Instruct shards total 15.23 GB. The 339 layout entries and index take 66,616 bytes to check.](docs/qwen-shards.svg)
 
 ## Run the demo
 

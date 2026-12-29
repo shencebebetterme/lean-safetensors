@@ -1,8 +1,24 @@
 # Lean Safetensors · Safetensors 模型权重
 
-[English](README.md) · [BF16 → INT8](docs/int8.zh-CN.md) · [完整生成](docs/generation.zh-CN.md) · [首层实验](docs/layer.zh-CN.md) · [AWQ 转换验证](docs/awq.zh-CN.md) · [头部检查](#读取权重前核对文件布局) · [验证范围](docs/validation.md) · [命令行接口](docs/cli.md) · [Lean 项目目录](https://github.com/shencebebetterme/lean-portfolio/blob/main/README.zh-CN.md)
+[English](README.md) · [BF16 → INT8](docs/int8.zh-CN.md) · [完整生成](docs/generation.zh-CN.md) · [首层实验](docs/layer.zh-CN.md) · [AWQ 转换验证](docs/awq.zh-CN.md) · [头部检查](#读取权重前核对文件布局) · [验证范围](docs/validation.md) · [命令行接口](docs/cli.md) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory/blob/main/README.zh-CN.md)
 
 **从模型文件的字节偏移，一直核对到推理引擎使用的量化参数。** `safetensors-check` 检查文件布局并计算最小读取区间。`awq-check` 对照源文件中的 4 位 AWQ 权重与 ONNX Runtime 导出的打包参数，还会核对得分轨迹中的词元选择。`bf16-check` 从 BF16 追溯到 INT8 原图及重排图。三个原生检查器均使用 Lean 4 和标准库实现。
+
+[复验命令与证明](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-safetensors)
+
+## 读取权重前核对文件布局
+
+在模型入库、下载完成或推理启动前，先检查权重文件的物理布局。程序读取长度前缀和 JSON 头部，结合文件大小检查张量是否互相重叠、是否有空洞、形状与字节数是否一致。指定张量名，还可以直接得到 HTTP Range 请求所需的字节区间。
+
+在 [Qwen2.5-7B-Instruct 实验](docs/shards.md)中，4 个文件总计约 15.23 GB。利用已知的文件长度，加上 **66,616 字节**的索引、长度前缀和头部，检查器核对了 339 个权重的归属及数据区总大小。程序直接检查头部和原始索引。网络响应提供远端文件长度，实验没有下载模型参数。
+
+首次联网时可运行 `python3 examples/hub.py qwen7b --save-headers qwen.headers.json`。之后用 `python3 examples/hub.py qwen7b --from-headers qwen.headers.json --tensor model.embed_tokens.weight --rows 42 1` 离线重做完整检查，并计算一行的请求区间。[记录格式和校验值](docs/hub.md#check-once-online-and-replay-offline)可用于核对实验版本。模型参数值及服务器报告的文件长度仍需通过其他渠道确认。
+
+**模型发布时可以保留一份可复核的布局证书。** 构建后，运行 `python3 examples/certify.py --index /models/run/model.safetensors.index.json --output checked-release` 检查自己的分片模型。对上述记录运行 `python3 examples/certify.py --from-headers qwen.headers.json --output checked-qwen`，还会证明 152,064 个嵌入矩阵行各自的最小读取区间和逐字节归属。证书由 Lean 与 Nanoda 独立复核，以解码后的描述符为起点。[证明范围和重放步骤](docs/certificates.md)说明了哪些信息仍需外部确认。
+
+索引可以是符号链接。检查器和证书生成器均在**传入索引路径所在的目录**查找分片。例如，`release/index.json` 指向 `../shared/index.json` 时，分片仍须位于 `release/`，且分片本身必须是普通文件。证书保留张量名的 Unicode 原始拼写，Lean 会逐字核对，外观相似的字符可能对应不同张量。
+
+![Qwen2.5-7B-Instruct 的 4 个文件共约 15.23 GB，核对 339 个张量的索引、前缀和头部合计 66,616 字节。](docs/qwen-shards.svg)
 
 ## 一个舍入比特改变了首词元
 
@@ -73,19 +89,6 @@ python3 examples/awq_layer.py qwen7b --output awq-layer
 
 已有模型导出流程时，可以选取本地单文件或分片模型中的[完整矩阵](docs/layer.zh-CN.md#检查完整矩阵)或[单组输入](docs/awq.zh-CN.md#检查自己的导出文件)，核对 ONNX 图内的参数，无需执行候选图。首层实验使用 CPU 和 F32 激活，结论不涵盖完整语言模型的生成质量或吞吐量。
 
-## 读取权重前核对文件布局
-
-在模型入库、下载完成或推理启动前，先检查权重文件的物理布局。程序读取长度前缀和 JSON 头部，结合文件大小检查张量是否互相重叠、是否有空洞、形状与字节数是否一致。指定张量名，还可以直接得到 HTTP Range 请求所需的字节区间。
-
-在 [Qwen2.5-7B-Instruct 实验](docs/shards.md)中，4 个文件总计约 15.23 GB。利用已知的文件长度，加上 **66,616 字节**的索引、长度前缀和头部，检查器核对了 339 个权重的归属及数据区总大小。程序直接检查头部和原始索引。网络响应提供远端文件长度，实验没有下载模型参数。
-
-首次联网时可运行 `python3 examples/hub.py qwen7b --save-headers qwen.headers.json`。之后用 `python3 examples/hub.py qwen7b --from-headers qwen.headers.json --tensor model.embed_tokens.weight --rows 42 1` 离线重做完整检查，并计算一行的请求区间。[记录格式和校验值](docs/hub.md#check-once-online-and-replay-offline)可用于核对实验版本。模型参数值及服务器报告的文件长度仍需通过其他渠道确认。
-
-**模型发布时可以保留一份可复核的布局证书。** 构建后，运行 `python3 examples/certify.py --index /models/run/model.safetensors.index.json --output checked-release` 检查自己的分片模型。对上述记录运行 `python3 examples/certify.py --from-headers qwen.headers.json --output checked-qwen`，还会证明 152,064 个嵌入矩阵行各自的最小读取区间和逐字节归属。证书由 Lean 与 Nanoda 独立复核，以解码后的描述符为起点。[证明范围和重放步骤](docs/certificates.md)说明了哪些信息仍需外部确认。
-
-索引可以是符号链接。检查器和证书生成器均在**传入索引路径所在的目录**查找分片。例如，`release/index.json` 指向 `../shared/index.json` 时，分片仍须位于 `release/`，且分片本身必须是普通文件。证书保留张量名的 Unicode 原始拼写，Lean 会逐字核对，外观相似的字符可能对应不同张量。
-
-![Qwen2.5-7B-Instruct 的 4 个文件共约 15.23 GB，核对 339 个张量的索引、前缀和头部合计 66,616 字节。](docs/qwen-shards.svg)
 
 ## 一分钟演示
 
