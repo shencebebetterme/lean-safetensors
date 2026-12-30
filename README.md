@@ -1,8 +1,52 @@
 # Lean Safetensors
 
-[中文说明](README.zh-CN.md) · [Tied weights](docs/ties.md) · [BF16 → INT8](docs/int8.md) · [Full generation](docs/generation.md) · [First layer](docs/layer.md) · [AWQ conversion](docs/awq.md) · [Header checks](#check-a-checkpoint-before-loading-its-weights) · [Verification](docs/validation.md) · [CLI](docs/cli.md) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory)
+Inspect Safetensors headers before downloading weights, then check parameter sharing or trace a conversion to its first changed token.
 
-**Check the bytes an inference engine will actually use.** `safetensors-check` verifies file layout and plans minimal reads from a checkpoint. `awq-check` compares 4-bit AWQ weights with packed ONNX Runtime buffers and checks which tokens win in recorded score traces. `bf16-check` traces BF16 parameters into the original and reordered INT8 graph. All three native executables use Lean 4 and the standard library.
+[中文说明](README.zh-CN.md) · [Tied weights](docs/ties.md) · [Header checks](#check-a-checkpoint-before-loading-its-weights) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory)
+
+> **Both PyTorch models read the same 16 initial values and returned loss 74. One applied weight decay twice.**
+
+Before resuming training, check whether the embedding and output head still refer to the same `Parameter`. Here both models passed `safetensors.torch.load_model` with `strict=True`, even though one optimizer saw two parameters sharing the same bytes.
+
+## Strict loading passed, then all eight weights diverged
+
+Run the [offline checker](scripts/ties.py) at the repository root with Lean 4.35.0 and Python 3.11+ (standard library only). Each CPU recording contains the same 168-byte checkpoint.
+
+```sh
+lake build SafeTensors.Ties
+out=$(mktemp -d)
+python3 -S scripts/ties.py examples/ties/tied.json \
+  --write "$out/Tied.lean"
+python3 -S scripts/ties.py examples/ties/tied.json \
+  --verify "$out/Tied.lean"
+
+# Counterexample, expected exit 1
+python3 -S scripts/ties.py examples/ties/split.json \
+  --write "$out/Split.lean"
+```
+
+| CPU recording | Parameters before → after loading | Different gradients by name | Different cells after SGD | Exit |
+|---|---:|---:|---:|---:|
+| [Same parameter](examples/ties/tied.json) | 1 → 1 | 0 / 16 | 0 / 8 | `0` |
+| [Two parameters, shared storage](examples/ties/split.json) | 1 → 2 | 14 / 16 | **8 / 8** | `1` |
+
+The last command saves a refusal certificate. With `observed: true`, both runs are internally consistent. The report flags `parameter_identity` and counts eight differing cells in `update_differences`. Exit `2` indicates an input, file or verification error.
+
+The [control model](scripts/capture_ties.py) deliberately wraps the same storage in a new parameter. With learning rate 1/8 and weight decay 1/16, SGD visits each cell twice. To restore tying, assign `lm_head.weight = embedding.weight` before constructing the optimizer and confirm that it lists the object once.
+
+[Lean](SafeTensors/Ties.lean) checks the file and recomputes each run’s linear loss, gradients and SGD step separately. When the head offset and sharing relationship agree, both models retain identical views for any number of steps under the same deterministic gradient and pointwise update rules. This two-view model uses exact arithmetic and trusts recorded identities, tensor values and optimizer order.
+
+[Replay five cases or capture your own](docs/ties.md), including a shifted row window that even the recorded gradients and SGD update miss. Recapture requires PyTorch and Safetensors.
+
+## Other ways to check a checkpoint
+
+The three native Lean executables use the standard library. Run `lake build` to build them all.
+
+| Task | Tool | Guide |
+|---|---|---|
+| Validate headers and plan minimal byte ranges | `safetensors-check` | [CLI](docs/cli.md) · [Verification](docs/validation.md) |
+| Trace BF16 weights through original and reordered INT8 graphs | `bf16-check` | [BF16 → INT8](docs/int8.md) |
+| Compare AWQ weights with packed ONNX Runtime buffers and check recorded token choices | `awq-check` | [Conversion](docs/awq.md) · [First layer](docs/layer.md) · [Full generation](docs/generation.md) |
 
 [Replay a proof](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-safetensors)
 
@@ -16,30 +60,7 @@ A [field check on Qwen2.5-7B-Instruct](docs/shards.md) matched **339 weights acr
 
 [Generate a Lean certificate for a model release](docs/certificates.md). The local command accepts a Hugging Face sharded export. The Qwen example also proves the minimal request and byte ownership for every one of the 152,064 embedding rows.
 
-![Four Qwen2.5-7B-Instruct shards total 15.23 GB. The 339 layout entries and index take 66,616 bytes to check.](docs/qwen-shards.svg)
-
-## Strict loading passed, then all eight weights diverged
-
-A PyTorch embedding and output head used the same `Parameter`. After a
-strict `safetensors.torch.load_model`, the [control](examples/ties/split.json)
-had two parameters on the same storage. All 16 named values and the loss of
-74 agreed. One SGD step with weight decay produced different results in
-**all eight storage cells**.
-
-```sh
-lake build
-out=$(mktemp -d)
-python3 -S scripts/ties.py examples/ties/tied.json --write "$out/Tied.lean"
-python3 -S scripts/ties.py examples/ties/tied.json --verify "$out/Tied.lean"
-python3 -S scripts/ties.py examples/ties/split.json  # exits 1 with parameter_identity
-```
-
-[Replay five CPU captures](docs/ties.md), including a misplaced row window
-that even the recorded gradients and SGD step miss. Lean checks the whole
-embedded file, each recorded run and whether all future updates agree in
-the [deterministic two-view model](SafeTensors/Ties.lean). Offline replay
-uses the Lean toolchain and standard Python. The optional capture uses
-PyTorch and Safetensors.
+[Metadata reads by shard](docs/qwen-shards.svg)
 
 ## One rounding bit changed the first token
 
@@ -69,11 +90,11 @@ Lean refutes the claim. The CLI returns 1 with `activation_mismatch (before)`.
 
 We exported all **28 layers** of [Qwen2.5-7B-Instruct-AWQ](docs/generation.md) and ran greedy decoding on CPU. A control skipped the required channel permutation in the first query projection. On three prompts the original and altered graphs produced the same token sequences, including “The capital of France is Paris.” A translation request exposed the error.
 
-![A French translation of the train departure time 7:30 became an English sentence with time 7:31.](docs/qwen-generation.svg)
+[Compare the two translations](docs/qwen-generation.svg)
 
 The native Lean checker matched **6,525,288,448 coefficients** across all 196 ONNX Runtime `MatMulNBits` projections. It rejected the altered conversion before inference. In a [separate control](docs/generation.md#can-a-single-bit-matter), a single changed bit in the last layer affected one coefficient and changed the first generated word.
 
-![One bit in a packed weight changed the first word from A to Sure, while both answers still named Emma.](docs/qwen-bits.svg)
+[Inspect the one-bit change and the first token](docs/qwen-bits.svg)
 
 ONNX Runtime and an independent Transformers implementation agreed on all **413 choices** across 29 runs. Twenty-one reached an end token and eight stopped at the length cap. Lean and Nanoda checked the winners against all **125,604,864 recorded scores**. The proof takes the recorded values as inputs. Model execution, graph construction and recording remain outside the kernel. These deliberately selected controls test exporter correctness and provide no estimate of ordinary model quality.
 
@@ -92,7 +113,7 @@ This [offline check](docs/generation.md#replay-the-public-evidence) compares all
 
 On [Qwen2.5-7B-Instruct-AWQ](docs/layer.md), we deliberately skipped a channel permutation in the query projection. Both graphs loaded and ran. On the four tokens of `Lean verifies AI.`, the first token’s query at output 509 changed from **+20.922 to −19.770**. A [one-token test](docs/layer.md#which-regression-test-catches-the-error) changed 2,688 query components and **zero** final hidden values. With two tokens the second hidden vector changed in all 3,584 positions.
 
-![The last token's attention to itself in head 4 rose from 2.26% to 84.51% when only Q packing changed.](docs/qwen-layer.svg)
+[Compare the two attention patterns](docs/qwen-layer.svg)
 
 The [complete first-layer run](docs/layer.md) uses real embeddings, RMSNorm, rotary positions, grouped-query attention and an MLP. The native Lean checker accepted **233,046,016 coefficients** across seven correctly converted projections and rejected the control before inference. Lean and Nanoda separately replayed the sign flip for one measured 3,584-term query including bias. The two recorded CPU values are each within 10⁻⁴ of their own exact result. The rest of this layer is tested numerically against [NumPy](docs/qwen-layer.json) and the [Transformers Qwen2DecoderLayer](docs/qwen-transformers.json).
 
